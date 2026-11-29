@@ -99,3 +99,7 @@ revoke execute on function my_outlet() from public, anon; grant execute on funct
 drop policy if exists "customers can place orders" on orders;
 -- orders/bills policies: select/update/insert only when my_outlet()='ALL' or coalesce(brand,'Aricee')=my_outlet()
 revoke execute on function place_order(text, jsonb, numeric, numeric, numeric) from public, anon, authenticated;
+
+-- customer details, coupon, owner-only menu edits (applied live)
+alter table orders add column if not exists customer_name text, add column if not exists customer_phone text, add column if not exists coupon_code text;
+-- menu_items insert/update/delete policies: only when my_outlet() = 'ALL' (owner)

@@ -1435,7 +1435,7 @@ function changeQty(key, delta) {
   render();
 }
 function clearCart() {
-  state.currentPayLabel = '';
+  state.currentPayLabel = ''; state.currentCustomer = '';
   state.cart = [];
   state.currentOrderNo = null;
   state.currentSupabaseOrderId = null;
@@ -1565,6 +1565,7 @@ function buildBillBytes(order, totals) {
   push([0x1D, 0x21, 0x00]);
   push(textToBytes('-'.repeat(w) + '\n'));
   if (state.currentPayLabel) push(textToBytes(state.currentPayLabel + '\n'));
+  if (state.currentCustomer) push(textToBytes('Customer: ' + state.currentCustomer + '\n'));
   push([0x1B, 0x61, 0x01]);
   push(textToBytes('Traditionally Nutritious!\n\n\n'));
   return bytes;
@@ -1760,6 +1761,7 @@ function printBillAndCheckout(finalStatus) {
   }
   state.cart = [];
   state.currentOrderNo = null;
+  state.currentPayLabel = ''; state.currentCustomer = '';
   state.currentSupabaseOrderId = null;
   state.discount = { type: 'flat', value: 0 };
   persist();
@@ -1892,10 +1894,14 @@ function renderOnlineOrders() {
     <h1 class="pagetitle">Online Orders</h1>
     ${state.onlineOrders.map(o => {
       const items = state.onlineOrderEdits[o.id] || o.items;
-      const total = items.reduce((s, it) => s + it.price * it.qty, 0);
+      const sub = items.reduce((s, it) => s + it.price * it.qty, 0);
+      const cdisc = o.coupon_code ? Math.round(sub * 10) / 100 : 0;
+      const total = sub - cdisc;
       return `
       <div class="order-hist-item">
         <div class="oh-top"><span>#${o.order_no} · ${escapeHtml(o.brand)}</span><span>Rs.${total.toFixed(2)}</span></div>
+        ${o.customer_name || o.customer_phone ? `<div class="oh-meta" style="font-weight:600;">👤 ${escapeHtml(o.customer_name || '')}${o.customer_phone ? ` · <a href="tel:${escapeAttr(o.customer_phone)}" style="color:inherit;">${escapeHtml(o.customer_phone)}</a>` : ''}</div>` : ''}
+        ${o.coupon_code ? `<div class="oh-meta" style="color:#15803d;font-weight:600;">🎟 ${escapeHtml(o.coupon_code)} · 10% off (−Rs.${cdisc.toFixed(2)})</div>` : ''}
         <div class="oh-meta">${new Date(o.created_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })} · ${o.payment_status === 'paid' ? '<b style="color:#15803d;">PAID online</b>' : '<b style="color:#b45309;">Pay at counter</b>'}</div>
         ${items.map((it, idx) => `
           <div class="menu-item-row" style="padding:6px 0;">
@@ -2111,6 +2117,11 @@ function renderSettings() {
       </div>
     </div>
 
+    <div class="card">
+      <h2 style="margin:0 0 6px;font-size:16px;">Data backup</h2>
+      <p class="helptext">Downloads all orders and bills this login can see as a file. Keep it somewhere safe (the owner login gets both outlets).</p>
+      <button class="btn-secondary" id="backup-btn">Download backup</button>
+    </div>
     <button class="btn-primary" id="save-settings">Save settings</button>
   `;
 }
@@ -2164,6 +2175,8 @@ function attachHandlers() {
     setDiscount('percent', 15, true);
     if (hhItems.length > 0) toast('Student 15% applied only to non-Happy Hour items. Cannot be combined with the Happy Hour offer.', 4200);
   };
+  const backupBtn = document.getElementById('backup-btn');
+  if (backupBtn) backupBtn.onclick = downloadBackup;
   const clearBtn = document.getElementById('clear-cart');
   if (clearBtn) clearBtn.onclick = clearCart;
   const cancelOnlineBtn = document.getElementById('cancel-online-order');
@@ -2372,6 +2385,28 @@ function playNewOrderSound() {
   note(783.99, 0.22, 0.65, 0.24);
 }
 
+/* ---------- backup: orders + bills as one JSON file ---------- */
+async function downloadBackup() {
+  try {
+    toast('Preparing backup...');
+    const out = { exported_at: new Date().toISOString(), orders: [], bills: [] };
+    for (const t of ['orders', 'bills']) {
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await supa.from(t).select('*').order('created_at', { ascending: true }).range(from, from + 999);
+        if (error) throw error;
+        out[t].push(...data);
+        if (data.length < 1000) break;
+      }
+    }
+    const blob = new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'aricee-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    toast('Backup downloaded: ' + out.orders.length + ' orders, ' + out.bills.length + ' bills');
+  } catch (e) { toast('Backup failed: ' + (e.message || e)); }
+}
+
 /* ---------- live incoming orders ---------- */
 function subscribeOnlineOrders() {
   refreshOnlineOrders();
@@ -2407,14 +2442,16 @@ async function acceptOnlineOrder(order) {
   });
   state.currentOrderNo = order.order_no;
   state.currentSupabaseOrderId = order.id;
+  state.currentCustomer = [order.customer_name, order.customer_phone].filter(Boolean).join(' · ');
   state.currentPayLabel = order.payment_status === 'paid' ? 'PAID - Online (Razorpay)' : (order.payment_method === 'online' ? '' : 'To pay at counter');
-  state.discount = { type: 'flat', value: 0 };
+  state.discount = order.coupon_code ? { type: 'percent', value: 10, excludeHappyHour: false } : { type: 'flat', value: 0 };
   state.tab = 'order';
   const newTotal = items.reduce((s, it) => s + it.price * it.qty, 0);
   delete state.onlineOrderEdits[order.id];
   // accepting prints the bill straight away (no separate KOT); customer sees "Being prepared"
   printBillAndCheckout('accepted');
-  await sbRun(supa.from('orders').update({ items, subtotal: newTotal, total: newTotal }).eq('id', order.id));
+  const cd = order.coupon_code ? Math.round(newTotal * 10) / 100 : 0;
+  await sbRun(supa.from('orders').update({ items, subtotal: newTotal, discount_amt: cd, total: Math.round((newTotal - cd) * 100) / 100 }).eq('id', order.id));
 }
 
 function changeOnlineItemQty(orderId, idx, delta) {

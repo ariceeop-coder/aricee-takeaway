@@ -137,6 +137,15 @@
   .paybox input { margin-top: 3px; accent-color: var(--accent, #C8531C); }
   .paybox b { display: block; font-size: 14px; } .paybox small { color: var(--text-soft); font-size: 12px; }
   .payerr { color: var(--bad); font-size: 13px; font-weight: 600; margin: 8px 0 0; }
+  .custbox { margin: 14px 0 4px; display: grid; gap: 10px; }
+  .custbox label { display: grid; gap: 4px; font-size: 12.5px; font-weight: 600; color: var(--text-soft); }
+  .custbox input, .couponbox input { font: inherit; font-size: 15px; padding: 11px 12px; border: 1.5px solid var(--line); border-radius: 10px; color: var(--text); }
+  .custbox small { color: var(--text-soft); font-size: 11.5px; }
+  .couponbox { display: flex; gap: 8px; margin: 12px 0 0; }
+  .couponbox input { flex: 1; text-transform: uppercase; min-width: 0; }
+  .couponbox button { padding: 0 16px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 700; }
+  .couponbox.ok { align-items: center; background: #E6F6EF; color: var(--good); padding: 10px 12px; border-radius: 10px; font-size: 13.5px; }
+  .couponbox .lnk { margin-left: auto; background: none; color: var(--text-soft); text-decoration: underline; padding: 0; font-size: 12.5px; }
   .secondary { margin-top: 22px; background: #F0F0F2; border: none; border-radius: 12px; padding: 13px 20px; font-weight: 700; font-size: 14px; }
   .loading { padding: 70px 20px; text-align: center; color: var(--text-soft); }
 </style>
@@ -162,14 +171,21 @@ function isOpen() { const h = istNow().getHours(); return h >= X.hours.open && h
 function fmtHour(h) { const s = h >= 12 ? 'PM' : 'AM'; return ((h + 11) % 12 + 1) + ' ' + s; }
 const HH_CATEGORIES = ['Lite Bites', 'Indus Wraps'];
 const HH_TAG = ' (Happy Hour -50%)';
-function happyHourOn() { const h = istNow().getHours(); return h >= 16 && h < 19; }
+const HH_ENABLED = __HH__;            // Harlur runs no Happy Hour
+const COUPON_ON = __COUPON__;         // LAUNCH 10% coupon is for Harlur
+function happyHourOn() { if (!HH_ENABLED) return false; const h = istNow().getHours(); return h >= 16 && h < 19; }
 function unitBase(item) {
   return (happyHourOn() && HH_CATEGORIES.includes(item.category)) ? Math.round(item.price * 50) / 100 : item.price;
 }
 
 /* ---------- state ---------- */
 const PAY_ONLINE = !!(X.payments && X.payments.online);   // switched on once Razorpay keys are set up
-const state = { menu: [], cart: [], query: '', sheet: null, placedOrder: null, placing: false, activeCat: null, payMethod: PAY_ONLINE ? 'online' : 'counter', payError: '' };
+const state = { menu: [], cart: [], query: '', sheet: null, placedOrder: null, placing: false, activeCat: null, payMethod: PAY_ONLINE ? 'online' : 'counter', payError: '', coupon: '', couponInput: '', couponMsg: '', name: '', phone: '' };
+try { const c = JSON.parse(localStorage.getItem('aricee_customer') || '{}'); state.name = c.name || ''; state.phone = c.phone || ''; } catch (_) {}
+function saveCustomer() { try { localStorage.setItem('aricee_customer', JSON.stringify({ name: state.name, phone: state.phone })); } catch (_) {} }
+function couponDisc() { return state.coupon ? Math.round(cartTotal() * 10) / 100 : 0; }
+function payableTotal() { return Math.round((cartTotal() - couponDisc()) * 100) / 100; }
+function cleanPhone(v) { let d = String(v || '').replace(/\D/g, ''); if (d.length === 12 && d.startsWith('91')) d = d.slice(2); if (d.length === 11 && d.startsWith('0')) d = d.slice(1); return d; }
 const rupee = n => 'Rs.' + (Math.round(n * 100) / 100).toString().replace(/\.(\d)$/, '.$10');
 function money(n) { return '₹' + (Math.round(n * 100) / 100).toString(); }
 function esc(s) { return String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
@@ -309,7 +325,7 @@ function vegCls(f) { return f === 'Veg' ? 'v' : f === 'Egg' ? 'e' : f ? 'n' : 'v
 /* ---------- cart sheet ---------- */
 function openCart() {
   state.sheet = { type: 'cart' };
-  const total = cartTotal();
+  const sub = cartTotal(), disc = couponDisc(), total = payableTotal();
   $('overlay-root').innerHTML = `
     <div class="overlay" id="ov"><div class="sheet">
       <div class="sheet-head"><h3>Your order</h3><button class="x" id="sx">✕</button></div>
@@ -323,7 +339,18 @@ function openCart() {
             </div>
             <div class="tp">${money(c.price * c.qty)}</div>
           </div>`).join('')}
-        <div class="bill"><div class="row t"><span>To pay</span><span>${money(total)}</span></div></div>
+        ${COUPON_ON && state.cart.length ? (state.coupon
+          ? `<div class="couponbox ok">🎟 <b>${esc(state.coupon)}</b> applied · 10% off <button id="coupon-rm" class="lnk">Remove</button></div>`
+          : `<div class="couponbox"><input id="coupon-in" placeholder="Coupon code" value="${esc(state.couponInput)}" autocomplete="off" autocapitalize="characters"><button id="coupon-apply">Apply</button></div>${state.couponMsg ? `<div class="payerr">${esc(state.couponMsg)}</div>` : ''}`) : ''}
+        <div class="bill">
+          ${disc > 0 ? `<div class="row"><span>Subtotal</span><span>${money(sub)}</span></div><div class="row" style="color:var(--good)"><span>${esc(state.coupon)} (10% off)</span><span>−${money(disc)}</span></div>` : ''}
+          <div class="row t"><span>To pay</span><span>${money(total)}</span></div>
+        </div>
+        ${state.cart.length ? `<div class="custbox">
+          <label>Your name<input id="cust-name" value="${esc(state.name)}" maxlength="40" placeholder="Name" autocomplete="name"></label>
+          <label>Mobile number<input id="cust-phone" value="${esc(state.phone)}" maxlength="20" inputmode="tel" placeholder="10-digit mobile number" autocomplete="tel"></label>
+          <small>We use these only to prepare and hand over your order.</small>
+        </div>` : ''}
         ${PAY_ONLINE ? `<div class="paybox">
           <label class="${state.payMethod === 'online' ? 'sel' : ''}"><input type="radio" name="pm" value="online" ${state.payMethod === 'online' ? 'checked' : ''}><span><b>Pay online</b><small>UPI, cards, wallets · secure payment by Razorpay</small></span></label>
           <label class="${state.payMethod === 'counter' ? 'sel' : ''}"><input type="radio" name="pm" value="counter" ${state.payMethod === 'counter' ? 'checked' : ''}><span><b>Pay at counter</b><small>Pay when you collect your order</small></span></label>
@@ -340,6 +367,15 @@ function openCart() {
   $('sx').onclick = closeSheet;
   document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => changeLine(b.dataset.m, -1));
   document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => changeLine(b.dataset.p, 1));
+  if ($('cust-name')) $('cust-name').oninput = e => { state.name = e.target.value; saveCustomer(); };
+  if ($('cust-phone')) $('cust-phone').oninput = e => { state.phone = e.target.value; saveCustomer(); };
+  if ($('coupon-in')) $('coupon-in').oninput = e => { state.couponInput = e.target.value; };
+  if ($('coupon-apply')) $('coupon-apply').onclick = () => {
+    const code = String(state.couponInput || '').trim().toUpperCase();
+    if (code === 'LAUNCH') { state.coupon = 'LAUNCH'; state.couponMsg = ''; } else { state.couponMsg = code ? 'This coupon code is not valid here' : 'Enter a coupon code'; }
+    openCart();
+  };
+  if ($('coupon-rm')) $('coupon-rm').onclick = () => { state.coupon = ''; state.couponInput = ''; openCart(); };
   document.querySelectorAll('input[name=pm]').forEach(r => r.onchange = () => { state.payMethod = r.value; state.payError = ''; openCart(); });
   if ($('place')) $('place').onclick = placeOrder;
   if (state.cart.length === 0) { closeSheet(); render(); }
@@ -359,22 +395,24 @@ async function fnCall(name, body) {
   return data;
 }
 function orderPayload(method) {
-  return { brand: OUTLET, method, items: state.cart.map(c => ({ id: c.itemId, qty: c.qty, mods: c.mods.map(m => m.id) })) };
+  return { brand: OUTLET, method, name: state.name.trim(), phone: cleanPhone(state.phone), coupon: state.coupon || undefined, items: state.cart.map(c => ({ id: c.itemId, qty: c.qty, mods: c.mods.map(m => m.id) })) };
 }
 function showPlaced(data, paid) {
   state.placedOrder = { id: data.order_id, order_no: data.order_no || null, status: paid ? 'awaiting_payment' : 'pending', paid: !!paid, lines: state.cart.slice(), total: data.total };
-  state.cart = []; state.placing = false; closeSheet(); render(); window.scrollTo(0, 0);
+  state.cart = []; state.coupon = ''; state.couponInput = ''; state.placing = false; closeSheet(); render(); window.scrollTo(0, 0);
   pollOrderStatus(data.order_id);
 }
 async function placeOrder() {
   if (state.cart.length === 0 || state.placing) return;
   if (!isOpen()) { alert('We are closed right now. Orders open at ' + fmtHour(X.hours.open) + '.'); return; }
   const method = PAY_ONLINE ? state.payMethod : 'counter';
+  if (state.name.trim().length < 2) { state.payError = 'Please enter your name'; openCart(); return; }
+  if (!/^[6-9][0-9]{9}$/.test(cleanPhone(state.phone))) { state.payError = 'Please enter a valid 10-digit mobile number'; openCart(); return; }
   state.placing = true; state.payError = ''; openCart();
   let data;
   try { data = await fnCall('create-order', orderPayload(method)); }
   catch (e) { state.placing = false; state.payError = e.message; openCart(); return; }
-  if (Math.abs(data.total - cartTotal()) > 0.01) {      // prices changed since the page loaded
+  if (Math.abs(data.total - payableTotal()) > 0.01) {      // prices changed since the page loaded
     if (method === 'counter') { showPlaced(data, false); return; }
     state.placing = false; state.payError = 'Prices were updated. Your total is now ' + money(data.total) + ' - please review and try again.'; openCart(); return;
   }
@@ -384,6 +422,7 @@ async function placeOrder() {
     const rzp = new window.Razorpay({
       key: data.key_id, amount: data.amount, currency: 'INR', order_id: data.razorpay_order_id,
       name: OUTLET_NAME, description: 'Takeaway order · ' + OUTLET_PLACE,
+      prefill: { name: state.name.trim(), contact: cleanPhone(state.phone) },
       theme: { color: '#C8531C' },
       handler: async (resp) => {
         try {

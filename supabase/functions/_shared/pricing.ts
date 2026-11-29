@@ -15,18 +15,20 @@ export function happyHourOn(now: Date = new Date()): boolean { const h = istHour
 
 /* ---------- price calculation (the server never trusts prices sent by the phone) ---------- */
 export const OUTLETS: Record<string, number> = { Aricee: 0, Harlur: 10 };   // Harlur charges Rs 10 more per item
+const HAPPY_HOUR_OUTLETS = ['Aricee'];                                          // Harlur runs no Happy Hour
+export const COUPONS: Record<string, { pct: number; outlets: string[] }> = { LAUNCH: { pct: 10, outlets: ['Harlur'] } };
 
 export type MenuRow = { id: string; category: string; name: string; price: number };
 export type Line = { id: string; qty: number; mods?: string[] };
 
-export function priceOrder(brand: string, lines: Line[], menuRows: MenuRow[], now: Date = new Date()) {
+export function priceOrder(brand: string, lines: Line[], menuRows: MenuRow[], now: Date = new Date(), coupon: string = '') {
   if (!(brand in OUTLETS)) throw new Error('Unknown outlet');
   const add = OUTLETS[brand];
   if (!Array.isArray(lines) || lines.length === 0 || lines.length > 40) throw new Error('Your cart is empty or too large');
   const byId = new Map<string, MenuRow>();
   menuRows.forEach((m) => byId.set(m.id, { ...m, price: Number(m.price) }));
   (X.newItems || []).forEach((n: any) => { if (!byId.has(n.id)) byId.set(n.id, { id: n.id, category: n.category, name: n.name, price: Number(n.price) }); });
-  const hh = happyHourOn(now);
+  const hh = happyHourOn(now) && HAPPY_HOUR_OUTLETS.includes(brand);
   let total = 0; let totalQty = 0;
   const items = lines.map((l) => {
     const item = byId.get(String(l.id));
@@ -57,7 +59,15 @@ export function priceOrder(brand: string, lines: Line[], menuRows: MenuRow[], no
     total += unit * qty;
     return { name: item.name + (onHH ? HH_TAG : ''), price: unit, qty, mods: modLabels };
   });
-  total = Math.round(total * 100) / 100;
-  return { items, total, paise: Math.round(total * 100) };
+  const subtotal = Math.round(total * 100) / 100;
+  let discount = 0; let couponCode: string | null = null;
+  const code = String(coupon || '').trim().toUpperCase();
+  if (code) {
+    const c = COUPONS[code];
+    if (!c || !c.outlets.includes(brand)) throw new Error('This coupon code is not valid here');
+    discount = Math.round(subtotal * c.pct) / 100; couponCode = code;
+  }
+  const net = Math.round((subtotal - discount) * 100) / 100;
+  return { items, subtotal, discount, coupon: couponCode, total: net, paise: Math.round(net * 100) };
 }
 
