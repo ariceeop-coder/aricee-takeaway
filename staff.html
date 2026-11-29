@@ -2239,24 +2239,27 @@ function attachHandlers() {
 }
 
 /* ---------- auth ---------- */
-/* ---------- one link, two outlets: the login decides which outlet page opens ---------- */
-async function outletRedirect(session) {
+/* ---------- each login works only on its own outlet's page (the owner can use both) ---------- */
+async function outletBlocked(session) {
+  let allowed = false, mine = '';
   try {
-    const { data } = await supa.from('profiles').select('outlet').eq('id', session.user.id).maybeSingle();
-    const want = data && data.outlet;
-    if (want && want !== OUTLET_BRAND) {
-      location.replace(want === 'Harlur' ? 'harlur/staff.html' : 'staff.html');
-      return true;
-    }
+    const { data } = await supa.from('profiles').select('role, outlet').eq('id', session.user.id).maybeSingle();
+    mine = (data && data.outlet) || '';
+    allowed = !!data && (data.role === 'owner' || data.outlet === OUTLET_BRAND);
   } catch (_) {}
-  return false;
+  if (allowed) return false;
+  state.authError = 'This login is not allowed on the ' + OUTLET_BRAND + ' billing page' + (mine ? ' - it belongs to ' + mine + '.' : '.');
+  state.session = null;
+  await supa.auth.signOut();
+  render();
+  return true;
 }
 async function initAuth() {
   const { data } = await supa.auth.getSession();
   state.session = data.session;
   state.authLoading = false;
   if (state.session) {
-    if (await outletRedirect(state.session)) return;
+    if (await outletBlocked(state.session)) return;
     await loadMenuFromSupabase();
     syncBills();
     subscribeOnlineOrders();
@@ -2264,7 +2267,7 @@ async function initAuth() {
   render();
   supa.auth.onAuthStateChange(async (_event, session) => {
     state.session = session;
-    if (session && await outletRedirect(session)) return;
+    if (session && await outletBlocked(session)) return;
     render();
     if (session) { loadMenuFromSupabase(); syncBills(); subscribeOnlineOrders(); }
   });
