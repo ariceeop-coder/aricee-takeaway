@@ -441,8 +441,8 @@ async function downloadBackup() {
 function save(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
 function billsCsv() {
   const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
-  const head = ['Date (IST)', 'Outlet', 'Bill no', 'Items', 'Subtotal', 'Discount', 'CGST', 'SGST', 'Total'];
-  const rows = S.sales.bills.map(b => [new Date(b.created_at).toLocaleString('en-IN', { timeZone: IST }), b.brand || 'Aricee', b.order_no, (b.items || []).map(i => i.qty + 'x ' + i.name).join('; '), b.subtotal, b.discount_amt, b.cgst_amt, b.sgst_amt, b.total]);
+  const head = ['Date (IST)', 'Outlet', 'Bill no', 'Items', 'Subtotal', 'Discount', 'CGST', 'SGST', 'Total', 'Customer', 'Phone'];
+  const rows = S.sales.bills.map(b => [new Date(b.created_at).toLocaleString('en-IN', { timeZone: IST }), b.brand || 'Aricee', b.order_no, (b.items || []).map(i => i.qty + 'x ' + i.name).join('; '), b.subtotal, b.discount_amt, b.cgst_amt, b.sgst_amt, b.total, b.customer_name, b.customer_phone]);
   save(new Blob([[head, ...rows].map(r => r.map(q).join(',')).join('\n')], { type: 'text/csv' }), 'bills-' + S.sales.r.a + '_to_' + S.sales.r.b + '.csv');
 }
 

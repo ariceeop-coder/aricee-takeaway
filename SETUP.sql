@@ -112,3 +112,4 @@ create table if not exists coupons (code text primary key, kind text check (kind
 alter table outlet_settings enable row level security; alter table coupons enable row level security;
 -- policies: outlet_settings select for anon+authenticated, write only when my_outlet()='ALL'; coupons all operations only when my_outlet()='ALL'
 -- verified by JWT simulation: owner can write; both staff logins denied on coupons, outlet_settings, menu_items writes
+alter table bills add column if not exists customer_name text, add column if not exists customer_phone text; -- counter customer details (applied live)

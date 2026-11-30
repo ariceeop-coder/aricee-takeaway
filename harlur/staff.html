@@ -1439,7 +1439,7 @@ function changeQty(key, delta) {
   render();
 }
 function clearCart() {
-  state.currentPayLabel = ''; state.currentCustomer = '';
+  state.currentPayLabel = ''; state.currentCustomer = ''; state.custName = ''; state.custPhone = '';
   state.cart = [];
   state.currentOrderNo = null;
   state.currentSupabaseOrderId = null;
@@ -1755,8 +1755,10 @@ function printBillAndCheckout(finalStatus) {
     time: now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
     items: state.cart.map(c => ({ name: c.name + (c.happyHour ? hhTag() : ''), qty: c.qty, price: c.price, mods: (c.mods || []).map(modStr) })),
     ts: Date.now(),
+    customerName: (state.custName || '').trim(), customerPhone: (state.custPhone || '').trim(),
     ...totals
   };
+  state.currentCustomer = [order.customerName, order.customerPhone].filter(Boolean).join(' · ');
   doPrint(buildBillBytes(order, totals));
   state.orders.unshift(order);
   pushBills([order]);
@@ -1765,7 +1767,7 @@ function printBillAndCheckout(finalStatus) {
   }
   state.cart = [];
   state.currentOrderNo = null;
-  state.currentPayLabel = ''; state.currentCustomer = '';
+  state.currentPayLabel = ''; state.currentCustomer = ''; state.custName = ''; state.custPhone = '';
   state.currentSupabaseOrderId = null;
   state.discount = { type: 'flat', value: 0 };
   persist();
@@ -1982,6 +1984,12 @@ function cartBar() {
               </div>
             </div>
           `).join('')}
+          <div class="cart-line" style="gap:8px;flex-wrap:wrap;">
+            <input id="cust-name" maxlength="40" placeholder="Customer name (optional)" value="${escapeAttr(state.custName || '')}"
+              style="flex:1;min-width:130px;background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:8px;padding:7px 9px;font-size:13px;">
+            <input id="cust-phone" maxlength="14" inputmode="tel" placeholder="Phone (optional)" value="${escapeAttr(state.custPhone || '')}"
+              style="flex:1;min-width:120px;background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:8px;padding:7px 9px;font-size:13px;">
+          </div>
           <div class="cart-line discount-row">
             <div style="flex:1">
               <div class="cname">Discount</div>
@@ -2164,6 +2172,9 @@ function attachHandlers() {
   const discValue = document.getElementById('disc-value');
   if (discType) discType.onchange = () => setDiscount(discType.value, discValue.value);
   if (discValue) discValue.onchange = () => setDiscount(discType.value, discValue.value);
+  const cName = document.getElementById('cust-name'), cPhone = document.getElementById('cust-phone');
+  if (cName) cName.oninput = () => { state.custName = cName.value; };
+  if (cPhone) cPhone.oninput = () => { cPhone.value = cPhone.value.replace(/[^0-9+ ]/g, ''); state.custPhone = cPhone.value; };
   const studentBtn = document.getElementById('student-discount-btn');
   if (studentBtn) studentBtn.onclick = () => {
     const hhItems = state.cart.filter(c => c.happyHour);
@@ -2326,11 +2337,11 @@ function billTs(o) {
 }
 function billRow(o) {
   return { order_no: String(o.orderNo), brand: o.brand, bill_date: o.date, bill_time: o.time, items: o.items,
-    subtotal: o.subtotal || 0, discount_amt: o.discountAmt || 0, cgst_amt: o.cgstAmt || 0, sgst_amt: o.sgstAmt || 0, total: o.total || 0 };
+    subtotal: o.subtotal || 0, discount_amt: o.discountAmt || 0, cgst_amt: o.cgstAmt || 0, sgst_amt: o.sgstAmt || 0, total: o.total || 0, customer_name: o.customerName || null, customer_phone: o.customerPhone || null };
 }
 function rowToBill(r) {
   const o = { orderNo: isNaN(Number(r.order_no)) ? r.order_no : Number(r.order_no), brand: r.brand || 'Aricee', date: r.bill_date, time: r.bill_time,
-    items: r.items || [], subtotal: Number(r.subtotal), discountAmt: Number(r.discount_amt), cgstAmt: Number(r.cgst_amt), sgstAmt: Number(r.sgst_amt), total: Number(r.total) };
+    items: r.items || [], subtotal: Number(r.subtotal), discountAmt: Number(r.discount_amt), cgstAmt: Number(r.cgst_amt), sgstAmt: Number(r.sgst_amt), total: Number(r.total), customerName: r.customer_name || '', customerPhone: r.customer_phone || '' };
   o.ts = billTs(o) || new Date(r.created_at).getTime();
   return o;
 }
@@ -2452,7 +2463,7 @@ async function acceptOnlineOrder(order) {
   });
   state.currentOrderNo = order.order_no;
   state.currentSupabaseOrderId = order.id;
-  state.currentCustomer = [order.customer_name, order.customer_phone].filter(Boolean).join(' · ');
+  state.custName = order.customer_name || ''; state.custPhone = order.customer_phone || ''; state.currentCustomer = [order.customer_name, order.customer_phone].filter(Boolean).join(' · ');
   state.currentPayLabel = order.payment_status === 'paid' ? 'PAID - Online (Razorpay)' : (order.payment_method === 'online' ? '' : 'To pay at counter');
   state.discount = order.coupon_code ? (order.coupon_type === 'flat' ? { type: 'flat', value: Number(order.coupon_value) || Number(order.discount_amt) || 0 } : { type: 'percent', value: Number(order.coupon_value) || 10, excludeHappyHour: false }) : { type: 'flat', value: 0 };
   state.tab = 'order';
