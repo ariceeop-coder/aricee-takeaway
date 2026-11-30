@@ -1,7 +1,7 @@
-// Opening hours, happy hour and server-side price calculation.
+// Opening hours, offers and server-side price calculation.
 import { X } from './extras.ts';
 
-/* ---------- India time: opening hours and happy hour ---------- */
+/* ---------- India time ---------- */
 export function istHour(now: Date = new Date()): number {
   return Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', hourCycle: 'h23' }).format(now));
 }
@@ -9,30 +9,51 @@ export function isOpen(now: Date = new Date()): boolean {
   const h = istHour(now);
   return h >= X.hours.open && h < X.hours.close;
 }
+
+/* ---------- offers (settings come from the owner page, table outlet_settings) ---------- */
 const HH_CATEGORIES = ['Lite Bites', 'Indus Wraps'];
-const HH_TAG = ' (Happy Hour -50%)';
-export function happyHourOn(now: Date = new Date()): boolean { const h = istHour(now); return h >= 16 && h < 19; }
+export type Settings = { happy_hour_enabled: boolean; hh_start: number; hh_end: number; hh_pct: number };
+export const DEFAULT_SETTINGS: Record<string, Settings> = {
+  Aricee: { happy_hour_enabled: true, hh_start: 16, hh_end: 19, hh_pct: 50 },
+  Harlur: { happy_hour_enabled: false, hh_start: 16, hh_end: 19, hh_pct: 50 },
+};
+export function happyHourOn(s: Settings, now: Date = new Date()): boolean {
+  const h = istHour(now); return !!s.happy_hour_enabled && h >= s.hh_start && h < s.hh_end;
+}
+
+/* ---------- promo codes (table coupons) ---------- */
+export type Coupon = { code: string; kind: 'percent' | 'flat'; value: number; outlets: string[]; starts_at: string | null; ends_at: string | null; max_uses: number | null; per_phone_limit: number | null; min_order: number; active: boolean };
+export function couponDiscount(c: Coupon, brand: string, subtotal: number, now: Date = new Date()): number {
+  if (!c || !c.active) throw new Error('This coupon code is not valid');
+  if (!c.outlets.includes(brand)) throw new Error('This coupon code is not valid at this outlet');
+  if (c.starts_at && now < new Date(c.starts_at)) throw new Error('This coupon is not active yet');
+  if (c.ends_at && now > new Date(c.ends_at)) throw new Error('This coupon has expired');
+  if (subtotal < Number(c.min_order || 0)) throw new Error('This coupon needs an order of at least Rs ' + Number(c.min_order));
+  const v = Number(c.value);
+  const d = c.kind === 'percent' ? Math.round(subtotal * v) / 100 : Math.min(v, subtotal);
+  return Math.round(d * 100) / 100;
+}
 
 /* ---------- price calculation (the server never trusts prices sent by the phone) ---------- */
 export const OUTLETS: Record<string, number> = { Aricee: 0, Harlur: 10 };   // Harlur charges Rs 10 more per item
-const HAPPY_HOUR_OUTLETS = ['Aricee'];                                          // Harlur runs no Happy Hour
-export const COUPONS: Record<string, { pct: number; outlets: string[] }> = { LAUNCH: { pct: 10, outlets: ['Harlur'] } };
 
-export type MenuRow = { id: string; category: string; name: string; price: number };
+export type MenuRow = { id: string; category: string; name: string; price: number; hidden_outlets?: string[] | null };
 export type Line = { id: string; qty: number; mods?: string[] };
 
-export function priceOrder(brand: string, lines: Line[], menuRows: MenuRow[], now: Date = new Date(), coupon: string = '') {
+export function priceOrder(brand: string, lines: Line[], menuRows: MenuRow[], now: Date = new Date(), settings: Settings = DEFAULT_SETTINGS[brand], coupon: Coupon | null = null) {
   if (!(brand in OUTLETS)) throw new Error('Unknown outlet');
   const add = OUTLETS[brand];
   if (!Array.isArray(lines) || lines.length === 0 || lines.length > 40) throw new Error('Your cart is empty or too large');
   const byId = new Map<string, MenuRow>();
   menuRows.forEach((m) => byId.set(m.id, { ...m, price: Number(m.price) }));
-  (X.newItems || []).forEach((n: any) => { if (!byId.has(n.id)) byId.set(n.id, { id: n.id, category: n.category, name: n.name, price: Number(n.price) }); });
-  const hh = happyHourOn(now) && HAPPY_HOUR_OUTLETS.includes(brand);
+  const hh = happyHourOn(settings, now);
+  const pct = Number(settings.hh_pct) || 50;
+  const tag = ' (Happy Hour -' + pct + '%)';
   let total = 0; let totalQty = 0;
   const items = lines.map((l) => {
     const item = byId.get(String(l.id));
     if (!item || !(item.price > 0)) throw new Error('An item in your cart is no longer available');
+    if ((item.hidden_outlets || []).includes(brand)) throw new Error(item.name + ' is sold out right now');
     const qty = Number(l.qty);
     if (!Number.isInteger(qty) || qty < 1 || qty > 20) throw new Error('Invalid quantity');
     totalQty += qty; if (totalQty > 60) throw new Error('Too many items in one order');
@@ -55,19 +76,12 @@ export function priceOrder(brand: string, lines: Line[], menuRows: MenuRow[], no
     if (chosen.some((id) => !used.has(id))) throw new Error('Invalid options');
     const base = item.price + add;
     const onHH = hh && HH_CATEGORIES.includes(item.category);
-    const unit = Math.round(((onHH ? Math.round(base * 50) / 100 : base) + extra) * 100) / 100;
+    const unit = Math.round(((onHH ? Math.round(base * (100 - pct)) / 100 : base) + extra) * 100) / 100;
     total += unit * qty;
-    return { name: item.name + (onHH ? HH_TAG : ''), price: unit, qty, mods: modLabels };
+    return { name: item.name + (onHH ? tag : ''), price: unit, qty, mods: modLabels };
   });
   const subtotal = Math.round(total * 100) / 100;
-  let discount = 0; let couponCode: string | null = null;
-  const code = String(coupon || '').trim().toUpperCase();
-  if (code) {
-    const c = COUPONS[code];
-    if (!c || !c.outlets.includes(brand)) throw new Error('This coupon code is not valid here');
-    discount = Math.round(subtotal * c.pct) / 100; couponCode = code;
-  }
+  const discount = coupon ? couponDiscount(coupon, brand, subtotal, now) : 0;
   const net = Math.round((subtotal - discount) * 100) / 100;
-  return { items, subtotal, discount, coupon: couponCode, total: net, paise: Math.round(net * 100) };
+  return { items, subtotal, discount, coupon: coupon ? coupon.code : null, total: net, paise: Math.round(net * 100) };
 }
-

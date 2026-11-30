@@ -170,20 +170,24 @@ function istNow() { return new Date(new Date().toLocaleString('en-US', { timeZon
 function isOpen() { const h = istNow().getHours(); return h >= X.hours.open && h < X.hours.close; }
 function fmtHour(h) { const s = h >= 12 ? 'PM' : 'AM'; return ((h + 11) % 12 + 1) + ' ' + s; }
 const HH_CATEGORIES = ['Lite Bites', 'Indus Wraps'];
-const HH_TAG = ' (Happy Hour -50%)';
-const HH_ENABLED = true;            // Harlur runs no Happy Hour
-const COUPON_ON = false;         // LAUNCH 10% coupon is for Harlur
-function happyHourOn() { if (!HH_ENABLED) return false; const h = istNow().getHours(); return h >= 16 && h < 19; }
+let OFFER = { happy_hour_enabled: true, hh_start: 16, hh_end: 19, hh_pct: 50 };   // replaced by the owner's settings (table outlet_settings) when the page loads
+const COUPON_ON = true;
+function happyHourOn() { if (!OFFER.happy_hour_enabled) return false; const h = istNow().getHours(); return h >= OFFER.hh_start && h < OFFER.hh_end; }
+function infoOf(item) { const x = X.info[item.id] || {}; return { d: item.desc || x.d, i: item.photo || x.i, f: item.food || x.f }; }
 function unitBase(item) {
-  return (happyHourOn() && HH_CATEGORIES.includes(item.category)) ? Math.round(item.price * 50) / 100 : item.price;
+  return (happyHourOn() && HH_CATEGORIES.includes(item.category)) ? Math.round(item.price * (100 - OFFER.hh_pct)) / 100 : item.price;
 }
 
 /* ---------- state ---------- */
 const PAY_ONLINE = !!(X.payments && X.payments.online);   // switched on once Razorpay keys are set up
-const state = { menu: [], cart: [], query: '', sheet: null, placedOrder: null, placing: false, activeCat: null, payMethod: PAY_ONLINE ? 'online' : 'counter', payError: '', coupon: '', couponInput: '', couponMsg: '', name: '', phone: '' };
+const state = { menu: [], cart: [], query: '', sheet: null, placedOrder: null, placing: false, activeCat: null, payMethod: PAY_ONLINE ? 'online' : 'counter', payError: '', coupon: null, couponInput: '', couponMsg: '', name: '', phone: '' };
 try { const c = JSON.parse(localStorage.getItem('aricee_customer') || '{}'); state.name = c.name || ''; state.phone = c.phone || ''; } catch (_) {}
 function saveCustomer() { try { localStorage.setItem('aricee_customer', JSON.stringify({ name: state.name, phone: state.phone })); } catch (_) {} }
-function couponDisc() { return state.coupon ? Math.round(cartTotal() * 10) / 100 : 0; }
+function couponDisc() {
+  const c = state.coupon; if (!c) return 0; const sub = cartTotal();
+  return Math.round((c.kind === 'percent' ? Math.round(sub * c.value) / 100 : Math.min(c.value, sub)) * 100) / 100;
+}
+function couponLabel(c) { return c.kind === 'percent' ? c.value + '% off' : '₹' + c.value + ' off'; }
 function payableTotal() { return Math.round((cartTotal() - couponDisc()) * 100) / 100; }
 function cleanPhone(v) { let d = String(v || '').replace(/\D/g, ''); if (d.length === 12 && d.startsWith('91')) d = d.slice(2); if (d.length === 11 && d.startsWith('0')) d = d.slice(1); return d; }
 const rupee = n => 'Rs.' + (Math.round(n * 100) / 100).toString().replace(/\.(\d)$/, '.$10');
@@ -192,13 +196,11 @@ function esc(s) { return String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&
 const $ = id => document.getElementById(id);
 
 async function loadMenu() {
+  try { const { data: st } = await supa.from('outlet_settings').select('*').eq('brand', OUTLET).maybeSingle(); if (st) OFFER = { happy_hour_enabled: !!st.happy_hour_enabled, hh_start: st.hh_start, hh_end: st.hh_end, hh_pct: st.hh_pct }; } catch (_) {}
   const { data, error } = await supa.from('menu_items').select('*').order('sort_order', { ascending: true });
   if (error) { $('app').innerHTML = '<div class="loading">Could not load the menu. Please try again in a moment.</div>'; return; }
   let rows = (data || []).filter(m => Number(m.price) > 0 && (m.brand || 'Aricee') === 'Aricee')
-    .map(m => ({ id: m.id, category: m.category, name: m.name, price: Number(m.price) + PRICE_ADD }));
-  const have = new Set(rows.map(r => r.id));
-  // new items that are not in the server menu yet (go live with the next menu update)
-  (X.newItems || []).forEach(n => { if (!have.has(n.id)) rows.push({ id: n.id, category: n.category, name: n.name, price: Number(n.price) + PRICE_ADD }); });
+    .map(m => ({ id: m.id, category: m.category, name: m.name, price: Number(m.price) + PRICE_ADD, desc: m.description || '', photo: m.photo || '', food: m.food_type || '', soldOut: (m.hidden_outlets || []).includes(OUTLET) }));
   state.menu = rows;
   render();
 }
@@ -271,7 +273,7 @@ function sheetUnit() {
   return unitBase(item) + selectedMods(item, sel).reduce((s, m) => s + m.p, 0);
 }
 function drawItemSheet() {
-  const s = state.sheet, item = s.item, info = X.info[item.id] || {};
+  const s = state.sheet, item = s.item, info = infoOf(item);
   const groups = groupsFor(item);
   const hh = unitBase(item) < item.price;
   $('overlay-root').innerHTML = `
@@ -333,17 +335,17 @@ function openCart() {
         ${state.cart.length === 0 ? '<div class="noresult">Your cart is empty.</div>' : state.cart.map(c => `
           <div class="cl">
             <div style="flex:1">
-              <div class="n">${esc(c.name)}${c.happyHour ? ' <span style="color:var(--good);font-size:12px;">(Happy Hour -50%)</span>' : ''}</div>
+              <div class="n">${esc(c.name)}${c.happyHour ? ' <span style="color:var(--good);font-size:12px;">(Happy Hour -' + OFFER.hh_pct + '%)</span>' : ''}</div>
               ${c.mods.length ? `<div class="m">${esc(modsLabel(c.mods))}</div>` : ''}
               <div class="mini"><button data-m="${esc(c.key)}">−</button><span>${c.qty}</span><button data-p="${esc(c.key)}">+</button></div>
             </div>
             <div class="tp">${money(c.price * c.qty)}</div>
           </div>`).join('')}
         ${COUPON_ON && state.cart.length ? (state.coupon
-          ? `<div class="couponbox ok">🎟 <b>${esc(state.coupon)}</b> applied · 10% off <button id="coupon-rm" class="lnk">Remove</button></div>`
+          ? `<div class="couponbox ok">🎟 <b>${esc(state.coupon.code)}</b> applied · ${esc(couponLabel(state.coupon))} <button id="coupon-rm" class="lnk">Remove</button></div>`
           : `<div class="couponbox"><input id="coupon-in" placeholder="Coupon code" value="${esc(state.couponInput)}" autocomplete="off" autocapitalize="characters"><button id="coupon-apply">Apply</button></div>${state.couponMsg ? `<div class="payerr">${esc(state.couponMsg)}</div>` : ''}`) : ''}
         <div class="bill">
-          ${disc > 0 ? `<div class="row"><span>Subtotal</span><span>${money(sub)}</span></div><div class="row" style="color:var(--good)"><span>${esc(state.coupon)} (10% off)</span><span>−${money(disc)}</span></div>` : ''}
+          ${disc > 0 ? `<div class="row"><span>Subtotal</span><span>${money(sub)}</span></div><div class="row" style="color:var(--good)"><span>${esc(state.coupon.code)} (${esc(couponLabel(state.coupon))})</span><span>−${money(disc)}</span></div>` : ''}
           <div class="row t"><span>To pay</span><span>${money(total)}</span></div>
         </div>
         ${state.cart.length ? `<div class="custbox">
@@ -370,12 +372,17 @@ function openCart() {
   if ($('cust-name')) $('cust-name').oninput = e => { state.name = e.target.value; saveCustomer(); };
   if ($('cust-phone')) $('cust-phone').oninput = e => { state.phone = e.target.value; saveCustomer(); };
   if ($('coupon-in')) $('coupon-in').oninput = e => { state.couponInput = e.target.value; };
-  if ($('coupon-apply')) $('coupon-apply').onclick = () => {
+  if ($('coupon-apply')) $('coupon-apply').onclick = async () => {
     const code = String(state.couponInput || '').trim().toUpperCase();
-    if (code === 'LAUNCH') { state.coupon = 'LAUNCH'; state.couponMsg = ''; } else { state.couponMsg = code ? 'This coupon code is not valid here' : 'Enter a coupon code'; }
+    if (!code) { state.couponMsg = 'Enter a coupon code'; openCart(); return; }
+    $('coupon-apply').disabled = true; $('coupon-apply').textContent = '…';
+    try {
+      const r = await fnCall('check-coupon', { brand: OUTLET, code, phone: cleanPhone(state.phone), subtotal: cartTotal() });
+      state.coupon = { code: r.code, kind: r.kind, value: r.value, min_order: r.min_order }; state.couponMsg = '';
+    } catch (e) { state.couponMsg = e.message; }
     openCart();
   };
-  if ($('coupon-rm')) $('coupon-rm').onclick = () => { state.coupon = ''; state.couponInput = ''; openCart(); };
+  if ($('coupon-rm')) $('coupon-rm').onclick = () => { state.coupon = null; state.couponInput = ''; openCart(); };
   document.querySelectorAll('input[name=pm]').forEach(r => r.onchange = () => { state.payMethod = r.value; state.payError = ''; openCart(); });
   if ($('place')) $('place').onclick = placeOrder;
   if (state.cart.length === 0) { closeSheet(); render(); }
@@ -395,11 +402,11 @@ async function fnCall(name, body) {
   return data;
 }
 function orderPayload(method) {
-  return { brand: OUTLET, method, name: state.name.trim(), phone: cleanPhone(state.phone), coupon: state.coupon || undefined, items: state.cart.map(c => ({ id: c.itemId, qty: c.qty, mods: c.mods.map(m => m.id) })) };
+  return { brand: OUTLET, method, name: state.name.trim(), phone: cleanPhone(state.phone), coupon: state.coupon ? state.coupon.code : undefined, items: state.cart.map(c => ({ id: c.itemId, qty: c.qty, mods: c.mods.map(m => m.id) })) };
 }
 function showPlaced(data, paid) {
   state.placedOrder = { id: data.order_id, order_no: data.order_no || null, status: paid ? 'awaiting_payment' : 'pending', paid: !!paid, lines: state.cart.slice(), total: data.total };
-  state.cart = []; state.coupon = ''; state.couponInput = ''; state.placing = false; closeSheet(); render(); window.scrollTo(0, 0);
+  state.cart = []; state.coupon = null; state.couponInput = ''; state.placing = false; closeSheet(); render(); window.scrollTo(0, 0);
   pollOrderStatus(data.order_id);
 }
 async function placeOrder() {
@@ -475,7 +482,7 @@ function render() {
   }
   const open = isOpen();
   const q = state.query.trim().toLowerCase();
-  const items = state.menu.filter(m => !q || m.name.toLowerCase().includes(q) || ((X.info[m.id] || {}).d || '').toLowerCase().includes(q));
+  const items = state.menu.filter(m => !q || m.name.toLowerCase().includes(q) || (infoOf(m).d || '').toLowerCase().includes(q));
   const cats = [...new Set(items.map(m => m.category))];
   const count = cartCount();
 
@@ -487,7 +494,7 @@ function render() {
       <span class="hours ${open ? 'open' : 'closed'}"><span class="dot"></span>${open ? 'Open now · ' + fmtHour(X.hours.open) + ' – ' + fmtHour(X.hours.close) : 'Closed · opens at ' + fmtHour(X.hours.open)}</span>
     </div>
     ${open ? '' : `<div class="closed-banner">We are closed right now. You can look at the menu, and ordering opens daily from ${fmtHour(X.hours.open)} to ${fmtHour(X.hours.close)}.</div>`}
-    ${open && happyHourOn() ? '<div class="offer">🔥 Happy Hour: 50% off Lite Bites &amp; Wraps until 7 PM</div>' : ''}
+    ${open && happyHourOn() ? '<div class="offer">🔥 Happy Hour: ' + OFFER.hh_pct + '% off Lite Bites &amp; Wraps until ' + fmtHour(OFFER.hh_end) + '</div>' : ''}
     <div class="searchwrap"><input class="search" id="search" placeholder="Search for dishes" value="${esc(state.query)}"></div>
     <div class="chips" id="chips">${cats.map(c => `<button class="chip ${state.activeCat === c ? 'active' : ''}" data-chip="${esc(c)}">${esc(c)}</button>`).join('')}</div>
     <div id="menu">
@@ -515,10 +522,10 @@ function render() {
   if (prevSearch) $('search').focus();
 }
 function itemRow(item, open) {
-  const info = X.info[item.id] || {};
+  const info = infoOf(item);
   const base = unitBase(item), hh = base < item.price;
   const qty = itemQty(item.id), custom = groupsFor(item).length > 0;
-  const control = !open ? `<button class="addbtn dis" disabled>CLOSED</button>`
+  const control = item.soldOut ? `<button class="addbtn dis" disabled>SOLD OUT</button>` : !open ? `<button class="addbtn dis" disabled>CLOSED</button>`
     : qty > 0 ? `<div class="stepper"><button data-minus="${item.id}">−</button><span>${qty}</span><button data-plus="${item.id}">+</button></div>`
     : `<button class="addbtn" data-add="${item.id}">ADD${custom ? '<small>+</small>' : ''}</button>`;
   return `
@@ -526,7 +533,7 @@ function itemRow(item, open) {
       <div class="info" ${custom ? `data-open="${item.id}"` : ''}>
         <span class="veg ${vegCls(info.f)}"></span>
         <div class="name">${esc(item.name)}</div>
-        <div class="price">${hh ? `<s>${money(item.price)}</s>${money(base)}<span class="off">50% OFF</span>` : money(item.price)}</div>
+        <div class="price">${hh ? `<s>${money(item.price)}</s>${money(base)}<span class="off">${OFFER.hh_pct}% OFF</span>` : money(item.price)}</div>
         ${info.d ? `<div class="desc">${esc(info.d)}</div>` : ''}
         ${custom ? '<div class="custom">Customisable</div>' : ''}
       </div>

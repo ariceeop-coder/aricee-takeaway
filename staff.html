@@ -1270,20 +1270,24 @@ function loadMenu() {
 
 /* ---------- happy hour: 50% off Lite Bites & Wraps, 4pm-7pm, pickup only ---------- */
 const HAPPY_HOUR_CATEGORIES = ['Lite Bites', 'Indus Wraps'];
-const HAPPY_HOUR_START = 16, HAPPY_HOUR_END = 19, HAPPY_HOUR_DISCOUNT = 0.5;
+// offers are set by the owner (table outlet_settings); these are the defaults until they load
+const OFFER_DEFAULTS = { happy_hour_enabled: true, hh_start: 16, hh_end: 19, hh_pct: 50, student_enabled: true, student_pct: 15, manual_discount_enabled: true };
+const HH_TAG_RE = /\s\(Happy Hour -\d+%\)$/;
+const hhTag = () => ' (Happy Hour -' + state.offer.hh_pct + '%)';
 function isHappyHourActive() {
   const h = new Date().getHours();
-  return h >= HAPPY_HOUR_START && h < HAPPY_HOUR_END;
+  return !!state.offer.happy_hour_enabled && h >= state.offer.hh_start && h < state.offer.hh_end;
 }
 function isHappyHourCategory(cat) { return HAPPY_HOUR_CATEGORIES.includes(cat); }
 function effectivePrice(item) {
   if (isHappyHourActive() && isHappyHourCategory(item.category)) {
-    return Math.round(item.price * (1 - HAPPY_HOUR_DISCOUNT) * 100) / 100;
+    return Math.round(item.price * (100 - state.offer.hh_pct)) / 100;
   }
   return item.price;
 }
 
 const state = {
+  offer: Object.assign({}, OFFER_DEFAULTS),
   tab: 'order',
   brand: 'Aricee',
   menu: loadMenu(),
@@ -1734,7 +1738,7 @@ function sendKOT() {
     orderNo: state.currentOrderNo,
     brand: state.brand,
     time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
-    items: state.cart.map(c => ({ name: c.name + (c.happyHour ? ' (Happy Hour -50%)' : ''), qty: c.qty, price: c.price, mods: (c.mods || []).map(modStr) }))
+    items: state.cart.map(c => ({ name: c.name + (c.happyHour ? hhTag() : ''), qty: c.qty, price: c.price, mods: (c.mods || []).map(modStr) }))
   };
   doPrint(buildKOTBytes(order));
   persist();
@@ -1749,7 +1753,7 @@ function printBillAndCheckout(finalStatus) {
     brand: state.brand,
     date: now.toLocaleDateString('en-IN'),
     time: now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
-    items: state.cart.map(c => ({ name: c.name + (c.happyHour ? ' (Happy Hour -50%)' : ''), qty: c.qty, price: c.price, mods: (c.mods || []).map(modStr) })),
+    items: state.cart.map(c => ({ name: c.name + (c.happyHour ? hhTag() : ''), qty: c.qty, price: c.price, mods: (c.mods || []).map(modStr) })),
     ts: Date.now(),
     ...totals
   };
@@ -1895,7 +1899,7 @@ function renderOnlineOrders() {
     ${state.onlineOrders.map(o => {
       const items = state.onlineOrderEdits[o.id] || o.items;
       const sub = items.reduce((s, it) => s + it.price * it.qty, 0);
-      const cdisc = o.coupon_code ? Math.round(sub * 10) / 100 : 0;
+      const cdisc = couponDiscFor(o, sub);
       const total = sub - cdisc;
       return `
       <div class="order-hist-item">
@@ -1931,7 +1935,7 @@ function renderOrder() {
   }
   const hhActive = isHappyHourActive();
   return `
-    ${hhActive ? `<div class="hh-banner">🔥 Happy Hour: 50% off Lite Bites &amp; Wraps, until 7pm</div>` : ''}
+    ${hhActive ? `<div class="hh-banner">🔥 Happy Hour: ${state.offer.hh_pct}% off Lite Bites &amp; Wraps, until ${state.offer.hh_end > 12 ? state.offer.hh_end - 12 : state.offer.hh_end}${state.offer.hh_end >= 12 ? 'pm' : 'am'}</div>` : ''}
     ${cats.map(cat => `
     <div class="category">
       <h2>${cat}</h2>
@@ -1968,7 +1972,7 @@ function cartBar() {
           ${state.cart.map(c => `
             <div class="cart-line">
               <div style="flex:1">
-                <div class="cname">${escapeHtml(c.name)}${c.happyHour ? ' <span style="color:#ffb27a;font-weight:800;">(-50%)</span>' : ''}</div>
+                <div class="cname">${escapeHtml(c.name)}${c.happyHour ? ' <span style="color:#ffb27a;font-weight:800;">(-' + state.offer.hh_pct + '%)</span>' : ''}</div>
                 ${(c.mods || []).length ? `<div class="cprice">${escapeHtml(c.mods.map(modStr).join(", "))}</div>` : ""}<div class="cprice">Rs.${c.price.toFixed(2)} each</div>
               </div>
               <div class="qtystep">
@@ -1983,18 +1987,18 @@ function cartBar() {
               <div class="cname">Discount</div>
               <div class="cprice">${totals.discountAmt > 0 ? '−Rs.' + totals.discountAmt.toFixed(2) : 'none applied'}${state.discount.excludeHappyHour && state.cart.some(c => c.happyHour) ? ' · not applicable on Happy Hour items' : ''}</div>
             </div>
-            <div style="display:flex;gap:6px;align-items:center;">
+            ${state.offer.manual_discount_enabled ? `<div style="display:flex;gap:6px;align-items:center;">
               <select id="disc-type" style="background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:8px;padding:6px;font-size:12.5px;">
                 <option value="flat" ${state.discount.type==='flat'?'selected':''}>Rs.</option>
                 <option value="percent" ${state.discount.type==='percent'?'selected':''}>%</option>
               </select>
               <input id="disc-value" type="number" min="0" step="0.01" value="${state.discount.value || ''}" placeholder="0"
                 style="width:64px;background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:8px;padding:6px 8px;font-size:13px;">
-            </div>
+            </div>` : ''}
           </div>
-          <div class="cart-line" style="border-bottom:none;padding-top:0;">
-            <button class="icon-btn" id="student-discount-btn" style="color:#ffb27a;font-weight:700;font-size:12.5px;padding:0;">🎓 Apply 15% student discount</button>
-          </div>
+          ${state.offer.student_enabled ? `<div class="cart-line" style="border-bottom:none;padding-top:0;">
+            <button class="icon-btn" id="student-discount-btn" style="color:#ffb27a;font-weight:700;font-size:12.5px;padding:0;">🎓 Apply ${state.offer.student_pct}% student discount</button>
+          </div>` : ''}
           <div class="cart-line" style="border-bottom:none;">
             <div class="cname">Subtotal</div>
             <div class="cprice">Rs.${totals.subtotal.toFixed(2)}</div>
@@ -2172,8 +2176,8 @@ function attachHandlers() {
       toast('Student discount cannot be applied: all items are on the Happy Hour offer.', 3800);
       return;
     }
-    setDiscount('percent', 15, true);
-    if (hhItems.length > 0) toast('Student 15% applied only to non-Happy Hour items. Cannot be combined with the Happy Hour offer.', 4200);
+    setDiscount('percent', state.offer.student_pct, true);
+    if (hhItems.length > 0) toast('Student ' + state.offer.student_pct + '% applied only to non-Happy Hour items. Cannot be combined with the Happy Hour offer.', 4200);
   };
   const backupBtn = document.getElementById('backup-btn');
   if (backupBtn) backupBtn.onclick = downloadBackup;
@@ -2298,12 +2302,14 @@ async function doLogout() {
 
 /* ---------- menu sync with Supabase ---------- */
 async function loadMenuFromSupabase() {
+  try { const { data: st } = await supa.from('outlet_settings').select('*').eq('brand', OUTLET_BRAND).maybeSingle(); if (st) state.offer = Object.assign({}, OFFER_DEFAULTS, st); } catch (_) {}
   const { data, error } = await supa.from('menu_items').select('*').order('sort_order', { ascending: true });
   if (error || !data) return;
+  const hiddenHere = d => (d.hidden_outlets || []).includes(OUTLET_BRAND);   // sold out at this outlet (set by the owner)
   state.menu = data
+    .filter(d => !hiddenHere(d))
     .map(d => ({ id: d.id, category: d.category, name: d.name, price: Number(d.price), brand: d.brand || 'Aricee' }))
     .filter(m => m.brand !== 'Chi Lane'); // Chi Lane is closed
-  state.menu = withNewItems(state.menu);
   persist();
   render();
 }
@@ -2385,6 +2391,14 @@ function playNewOrderSound() {
   note(783.99, 0.22, 0.65, 0.24);
 }
 
+/* discount a promo code gives on a (possibly edited) order total */
+function couponDiscFor(o, sub) {
+  if (!o.coupon_code) return 0;
+  const v = Number(o.coupon_value) || (o.coupon_code === 'LAUNCH' ? 10 : 0);
+  if (o.coupon_type === 'flat') return Math.min(v || Number(o.discount_amt) || 0, sub);
+  return Math.round(sub * v) / 100;
+}
+
 /* ---------- backup: orders + bills as one JSON file ---------- */
 async function downloadBackup() {
   try {
@@ -2435,22 +2449,21 @@ async function acceptOnlineOrder(order) {
   const items = state.onlineOrderEdits[order.id] || order.items;
   if (items.length === 0) return;
   state.brand = order.brand;
-  const HH_TAG = ' (Happy Hour -50%)';
   state.cart = items.map(it => {
-    const hh = String(it.name).includes(HH_TAG);
-    return { itemId: 'online-' + Math.random(), mods: (it.mods || []).map(m => ({ raw: m })), name: hh ? it.name.replace(HH_TAG, '') : it.name, price: it.price, happyHour: hh, qty: it.qty };
+    const hh = HH_TAG_RE.test(String(it.name));
+    return { itemId: 'online-' + Math.random(), mods: (it.mods || []).map(m => ({ raw: m })), name: hh ? it.name.replace(HH_TAG_RE, '') : it.name, price: it.price, happyHour: hh, qty: it.qty };
   });
   state.currentOrderNo = order.order_no;
   state.currentSupabaseOrderId = order.id;
   state.currentCustomer = [order.customer_name, order.customer_phone].filter(Boolean).join(' · ');
   state.currentPayLabel = order.payment_status === 'paid' ? 'PAID - Online (Razorpay)' : (order.payment_method === 'online' ? '' : 'To pay at counter');
-  state.discount = order.coupon_code ? { type: 'percent', value: 10, excludeHappyHour: false } : { type: 'flat', value: 0 };
+  state.discount = order.coupon_code ? (order.coupon_type === 'flat' ? { type: 'flat', value: Number(order.coupon_value) || Number(order.discount_amt) || 0 } : { type: 'percent', value: Number(order.coupon_value) || 10, excludeHappyHour: false }) : { type: 'flat', value: 0 };
   state.tab = 'order';
   const newTotal = items.reduce((s, it) => s + it.price * it.qty, 0);
   delete state.onlineOrderEdits[order.id];
   // accepting prints the bill straight away (no separate KOT); customer sees "Being prepared"
   printBillAndCheckout('accepted');
-  const cd = order.coupon_code ? Math.round(newTotal * 10) / 100 : 0;
+  const cd = couponDiscFor(order, newTotal);
   await sbRun(supa.from('orders').update({ items, subtotal: newTotal, discount_amt: cd, total: Math.round((newTotal - cd) * 100) / 100 }).eq('id', order.id));
 }
 

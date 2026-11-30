@@ -1,0 +1,33 @@
+# HANDOVER – Aricee takeaway system (read this first in a new session)
+
+## What this is
+Free takeaway ordering + billing for **Aricee – The Indian Kitchen** (Electronic City Ph1, brand `Aricee`) and **Harlur** outlet (brand `Harlur`, menu = Aricee price +₹10).
+Repo `ariceeop-coder/aricee-takeaway` (branch main, GitHub Pages). Supabase project id `dgaurjpzgwyhwilhjowq`. Owner: abhimonsaji@gmail.com.
+Owner rules: in-place updates (no new files/migrations of approach), strong security ("no leaks"), he enters Razorpay keys himself (never ask for them in chat), plain-language replies.
+
+## Layout
+- `index.html`, `harlur/index.html` – customer pages, GENERATED: edit `tools/customer.template.html` then `python3 tools/build_v2.py`.
+- `staff.html`, `harlur/staff.html` – billing pages, edited in place (keep both in sync).
+- `owner.html` – owner-only console (Sales, Orders, Refunds, Menu & prices, Offers & promo codes, Backup). Role check via `profiles.role='owner'`, others signed out.
+- `menu-extras.js` – hours, groups, info, `payments.online` flag, optional `business` {legalName, outlets[], phone, email} for policies page.
+- `policies.html` – terms/privacy/refunds (contact details still missing).
+- `supabase/functions/*` – edge functions (create-order, check-coupon, verify-payment, razorpay-webhook, refund-order, shared pricing/coupons/extras). Deployed via Supabase MCP `deploy_edge_function` with FLATTENED files (imports './pricing.ts' etc., repo sources use '../_shared/').
+- Shell cannot reach Supabase/Razorpay; use Supabase MCP tools (apply_migration, execute_sql, deploy_edge_function, get_advisors).
+
+## Database (live)
+Tables: orders (payment_*, customer_name/phone, coupon_*, refunded_amount, client_ip), bills, menu_items (brand, description, photo, food_type, hidden_outlets text[]), outlet_settings (per brand: happy hour on/start/end/pct, student on/pct, manual_discount_enabled), coupons (code, kind percent|flat, value, outlets[], starts_at, ends_at, max_uses, per_phone_limit, min_order, active), profiles, username_map, order_counters.
+RLS helpers: `my_outlet()` ('ALL' for owner), `my_role()`. Writes to menu_items/coupons/outlet_settings = owner only. Orders/bills scoped by outlet. Logins: owner abhimonsaji@gmail.com; staff@aricee.com (Aricee); staff.harlur@aricee.com (Harlur). Staff pages sign out a login not allowed for that outlet.
+
+## Status
+DONE & live: Razorpay online payments (live), refunds flow, security fixes, outlet-restricted staff login, customer name+phone capture, LAUNCH coupon (10%, Harlur), Harlur offers removed, backup, policies page.
+BUILT, check git log to see if pushed: owner console, settings-driven Happy Hour/student/manual discount, coupons from DB, sold-out toggles, edge functions (deployed already).
+
+## Remaining steps (in order)
+1. Verify DB rules by role (simulate JWT claims in execute_sql): owner can write menu_items/coupons/outlet_settings; both staff logins cannot.
+2. Phone-width visual check of owner.html (Playwright, stub supabase; test script pattern: route `**/supabase.js` to a stub).
+3. Re-test customer + staff pages (Harlur no HH by default, coupon apply via check-coupon, sold-out button, settings loaded).
+4. Update SETUP.sql + README with new schema (outlet_settings, coupons, menu fields, orders columns, policies).
+5. Commit + push everything (a Stop hook requires clean tree). Then give owner link https://ariceeop-coder.github.io/aricee-takeaway/owner.html.
+
+## Waiting on the owner
+Menu-card redesign reference; go-ahead for custom-domain move (then: Pages custom domain/CNAME, CORS in 4 functions, Razorpay domain approval, new QR posters, policies URL); policies contact details; check 4 paid-but-cancelled orders in Razorpay (#9,#10 Harlur; #44,#47 Aricee); GitHub 2FA; leaked-password protection (advisor still shows off); attendance app index.html (Netlify, tables staff_attendance/attendance publicly readable); OTP for counter orders (deferred).

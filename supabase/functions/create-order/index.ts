@@ -1,5 +1,6 @@
 import { CORS, json, razorpay } from '../_shared/net.ts';
-import { isOpen, priceOrder, OUTLETS } from '../_shared/pricing.ts';
+import { isOpen, priceOrder, OUTLETS, DEFAULT_SETTINGS } from '../_shared/pricing.ts';
+import { loadCoupon } from '../_shared/coupons.ts';
 import { admin } from '../_shared/db.ts';
 
 Deno.serve(async (req) => {
@@ -36,15 +37,17 @@ Deno.serve(async (req) => {
     const { count } = await db.from('orders').select('id', { count: 'exact', head: true }).eq('status', 'awaiting_payment').gte('created_at', since);
     if ((count ?? 0) > 80) return json({ error: 'Too many requests right now, please try again in a minute.' }, 429);
 
-    const { data: menu, error: me } = await db.from('menu_items').select('id, category, name, price, brand');
+    const { data: st } = await db.from('outlet_settings').select('*').eq('brand', brand).maybeSingle();
+    const coupon = await loadCoupon(db, String(body.coupon || ''), phone);
+    const { data: menu, error: me } = await db.from('menu_items').select('id, category, name, price, brand, hidden_outlets');
     if (me) throw new Error('Menu unavailable');
     const rows = (menu || []).filter((m: any) => (m.brand || 'Aricee') === 'Aricee');
-    const priced = priceOrder(brand, body.items, rows as any, new Date(), String(body.coupon || ''));
+    const priced = priceOrder(brand, body.items, rows as any, new Date(), (st as any) || DEFAULT_SETTINGS[brand], coupon);
     if (priced.paise < 100) return json({ error: 'Order total is too small' }, 400);
 
     const note = typeof body.note === 'string' ? body.note.slice(0, 200) : null;
     const { data: order, error: oe } = await db.from('orders').insert({
-      brand, items: priced.items, subtotal: priced.subtotal, discount_amt: priced.discount, coupon_code: priced.coupon, total: priced.total,
+      brand, items: priced.items, subtotal: priced.subtotal, discount_amt: priced.discount, coupon_code: priced.coupon, coupon_type: coupon ? coupon.kind : null, coupon_value: coupon ? coupon.value : null, total: priced.total,
       customer_name: customerName, customer_phone: phone,
       status: method === 'online' ? 'awaiting_payment' : 'pending',
       payment_method: method, payment_status: 'unpaid', customer_note: note, client_ip: ip,
