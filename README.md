@@ -13,3 +13,6 @@ Edge functions in `supabase/functions` (create-order, verify-payment, razorpay-w
 3. Razorpay -> Webhooks -> URL `https://dgaurjpzgwyhwilhjowq.supabase.co/functions/v1/razorpay-webhook`, events `payment.captured` + `order.paid`, secret = RAZORPAY_WEBHOOK_SECRET. Keep auto-capture on.
 4. In `menu-extras.js` set `"payments": { "online": true }`, commit, and test with Razorpay test UPI/cards.
 5. For live: swap in Live keys and a Live webhook; then revoke anon execute on `place_order`.
+
+## Owner console
+`owner.html` — owner login only. Sales, orders, refunds (full/partial), menu & prices, Happy Hour/student/manual-discount per outlet, promo codes, backup. See HANDOVER.md for status.

@@ -103,3 +103,12 @@ revoke execute on function place_order(text, jsonb, numeric, numeric, numeric) f
 -- customer details, coupon, owner-only menu edits (applied live)
 alter table orders add column if not exists customer_name text, add column if not exists customer_phone text, add column if not exists coupon_code text;
 -- menu_items insert/update/delete policies: only when my_outlet() = 'ALL' (owner)
+
+-- owner console (applied live)
+alter table orders add column if not exists coupon_type text, add column if not exists coupon_value numeric, add column if not exists refunded_amount numeric default 0;
+alter table menu_items add column if not exists brand text default 'Aricee', add column if not exists description text, add column if not exists photo text, add column if not exists food_type text, add column if not exists hidden_outlets text[] default '{}';
+create table if not exists outlet_settings (brand text primary key, happy_hour_enabled boolean default false, hh_start int default 16, hh_end int default 19, hh_pct int default 50, student_enabled boolean default false, student_pct int default 15, manual_discount_enabled boolean default true, updated_at timestamptz default now());
+create table if not exists coupons (code text primary key, kind text check (kind in ('percent','flat')), value numeric not null, outlets text[] not null, starts_at timestamptz, ends_at timestamptz, max_uses int, per_phone_limit int, min_order numeric default 0, active boolean default true, created_at timestamptz default now());
+alter table outlet_settings enable row level security; alter table coupons enable row level security;
+-- policies: outlet_settings select for anon+authenticated, write only when my_outlet()='ALL'; coupons all operations only when my_outlet()='ALL'
+-- verified by JWT simulation: owner can write; both staff logins denied on coupons, outlet_settings, menu_items writes
