@@ -2,7 +2,7 @@
 
 ## What this is
 Free takeaway ordering + billing for **Aricee – The Indian Kitchen** (Electronic City Ph1, brand `Aricee`) and **Harlur** outlet (brand `Harlur`, menu = Aricee price +₹10).
-Repo `ariceeop-coder/aricee-takeaway` (branch main, GitHub Pages). Supabase project id `dgaurjpzgwyhwilhjowq`. Owner: abhimonsaji@gmail.com.
+Repo `ariceeop-coder/aricee-takeaway` (branch main, GitHub Pages). Supabase project id `dgaurjpzgwyhwilhjowq`. Owner login: owner@aricee.com (abhimonsaji@gmail.com was demoted to staff/Aricee on 2026-11-30).
 Owner rules: in-place updates (no new files/migrations of approach), strong security ("no leaks"), he enters Razorpay keys himself (never ask for them in chat), plain-language replies.
 
 ## Layout
@@ -16,7 +16,7 @@ Owner rules: in-place updates (no new files/migrations of approach), strong secu
 
 ## Database (live)
 Tables: orders (payment_*, customer_name/phone, coupon_*, refunded_amount, client_ip), bills, menu_items (brand, description, photo, food_type, hidden_outlets text[]), outlet_settings (per brand: happy hour on/start/end/pct, student on/pct, manual_discount_enabled), coupons (code, kind percent|flat, value, outlets[], starts_at, ends_at, max_uses, per_phone_limit, min_order, active), profiles, username_map, order_counters.
-RLS helpers: `my_outlet()` ('ALL' for owner), `my_role()`. Writes to menu_items/coupons/outlet_settings = owner only. Orders/bills scoped by outlet. Logins: owner abhimonsaji@gmail.com; staff@aricee.com (Aricee); staff.harlur@aricee.com (Harlur). Staff pages sign out a login not allowed for that outlet.
+RLS helpers: `my_outlet()` ('ALL' for owner), `my_role()`. Writes to menu_items/coupons/outlet_settings = owner only. Orders/bills scoped by outlet. Logins: owner owner@aricee.com; staff@aricee.com (Aricee); staff.harlur@aricee.com (Harlur). Staff pages sign out a login not allowed for that outlet.
 
 ## Status
 DONE & live: Razorpay online payments (live), refunds flow, security fixes, outlet-restricted staff login, customer name+phone capture, LAUNCH coupon (10%, Harlur), Harlur offers removed, backup, policies page.
