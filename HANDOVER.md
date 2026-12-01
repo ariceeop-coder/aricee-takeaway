@@ -7,7 +7,7 @@ Owner rules: in-place updates (no new files/migrations of approach), strong secu
 
 ## Layout
 - `index.html` = outlet picker page (hand-written). `ecity/index.html`, `harlur/index.html` – customer pages, GENERATED: edit `tools/customer.template.html` then `python3 tools/build_v2.py`.
-- `ecity/staff.html`, `harlur/staff.html` – billing pages, edited in place (keep both in sync; ecity copy loads ../menu-extras.js). Root `staff.html` only redirects to ecity/staff.html. Links: takeaway.aricee.in/ecity/ , /harlur/ ; main website (aricee.in) is a separate repo ariceeop-coder/aricee-website.
+- `ecity/staff.html`, `harlur/staff.html` – billing pages, edited in place (keep both in sync; ecity copy loads ../menu-extras.js). Root `staff.html` is the SINGLE staff login: it signs in, then sends staff@ to ecity/staff.html, staff.harlur@ to harlur/staff.html, owner gets a choice (owner console / either billing page). Links: takeaway.aricee.in/ecity/ , /harlur/ ; main website (aricee.in) is a separate repo ariceeop-coder/aricee-website.
 - `owner.html` – owner-only console (Sales, Orders, Refunds, Menu & prices, Offers & promo codes, Backup). Role check via `profiles.role='owner'`, others signed out.
 - `menu-extras.js` – hours, groups, info, `payments.online` flag, optional `business` {legalName, outlets[], phone, email} for policies page.
 - `policies.html` – terms/privacy/refunds (contact details still missing).

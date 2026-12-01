@@ -1,1 +1,45 @@
-<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><title>Redirecting…</title><meta http-equiv="refresh" content="0;url=ecity/staff.html"><script>location.replace("ecity/staff.html"+location.search+location.hash)</script><a href="ecity/staff.html">Continue to Electronic City billing</a>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>Aricee Staff Login</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js"></script>
+<style>
+:root{--y:#fdc401;--b:#642714}*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--y);color:var(--b);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;align-items:center;justify-content:center;padding:20px}
+.c{width:100%;max-width:380px;background:#fff7d6;border:1px solid rgba(100,39,20,.25);border-radius:20px;padding:26px;box-shadow:0 12px 30px rgba(100,39,20,.25)}
+h1{margin:0;font-size:30px;letter-spacing:.05em;font-weight:900}p{margin:4px 0 18px;font-weight:600;opacity:.85}
+label{display:grid;gap:5px;font-size:12.5px;font-weight:700;margin-bottom:12px}
+input{font:inherit;padding:11px 12px;border:1px solid rgba(100,39,20,.4);border-radius:12px;background:#fff;color:#2b1409}
+button,a.b{display:block;width:100%;text-align:center;text-decoration:none;font:inherit;font-weight:800;border:0;border-radius:12px;padding:12px;background:var(--b);color:var(--y);cursor:pointer;margin-top:8px}
+button:disabled{opacity:.6}.e{color:#b3261e;font-weight:700;margin-top:10px;min-height:1em}
+a.b.alt{background:transparent;color:var(--b);border:2px solid var(--b)}
+</style></head><body><div class="c" id="box">
+<h1>ARICEE</h1><p id="sub">Staff login</p>
+<div id="form"><label>Email<input id="em" type="email" autocomplete="username"></label>
+<label>Password<input id="pw" type="password" autocomplete="current-password"></label>
+<button id="go">Log in</button></div><div id="choose" hidden></div><div class="e" id="err"></div></div>
+<script>
+const supa = window.supabase.createClient('https://dgaurjpzgwyhwilhjowq.supabase.co', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRnYXVyanB6Z3d5aHdpbGhqb3dxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE4NjI1NDYsImV4cCI6MjA5NzQzODU0Nn0.yp7uZXj4-tYTAeuVkvn5sUw7IOv_CZcfkXYHf40rh6E');
+const $ = id => document.getElementById(id);
+const PAGES = { Aricee: 'ecity/staff.html', Harlur: 'harlur/staff.html' };
+async function route(session) {
+  let prof = null;
+  try { const { data } = await supa.from('profiles').select('role, outlet').eq('id', session.user.id).maybeSingle(); prof = data; } catch (_) {}
+  if (prof && prof.role === 'owner') {
+    $('form').hidden = true; $('sub').textContent = 'Owner – where to?'; const c = $('choose'); c.hidden = false;
+    c.innerHTML = '<a class="b" href="owner.html">Owner console</a><a class="b alt" href="ecity/staff.html">Electronic City billing</a><a class="b alt" href="harlur/staff.html">Harlur billing</a>';
+    return;
+  }
+  if (prof && PAGES[prof.outlet]) { location.replace(PAGES[prof.outlet]); return; }
+  await supa.auth.signOut(); $('form').hidden = false; $('choose').hidden = true;
+  $('err').textContent = 'This login has no outlet assigned. Please ask the owner.';
+}
+async function login() {
+  $('err').textContent = ''; $('go').disabled = true;
+  const { data, error } = await supa.auth.signInWithPassword({ email: $('em').value.trim(), password: $('pw').value });
+  $('go').disabled = false;
+  if (error) { $('err').textContent = 'Wrong email or password.'; return; }
+  await route(data.session);
+}
+$('go').onclick = login; $('pw').onkeydown = e => { if (e.key === 'Enter') login(); };
+supa.auth.getSession().then(({ data }) => { if (data.session) route(data.session); });
+</script></body></html>
