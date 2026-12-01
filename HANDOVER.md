@@ -6,8 +6,8 @@ Repo `ariceeop-coder/aricee-takeaway` (branch main, GitHub Pages). Supabase proj
 Owner rules: in-place updates (no new files/migrations of approach), strong security ("no leaks"), he enters Razorpay keys himself (never ask for them in chat), plain-language replies.
 
 ## Layout
-- `index.html`, `harlur/index.html` – customer pages, GENERATED: edit `tools/customer.template.html` then `python3 tools/build_v2.py`.
-- `staff.html`, `harlur/staff.html` – billing pages, edited in place (keep both in sync).
+- `index.html` = outlet picker page (hand-written). `ecity/index.html`, `harlur/index.html` – customer pages, GENERATED: edit `tools/customer.template.html` then `python3 tools/build_v2.py`.
+- `ecity/staff.html`, `harlur/staff.html` – billing pages, edited in place (keep both in sync; ecity copy loads ../menu-extras.js). Root `staff.html` only redirects to ecity/staff.html. Links: takeaway.aricee.in/ecity/ , /harlur/ ; main website (aricee.in) is a separate repo ariceeop-coder/aricee-website.
 - `owner.html` – owner-only console (Sales, Orders, Refunds, Menu & prices, Offers & promo codes, Backup). Role check via `profiles.role='owner'`, others signed out.
 - `menu-extras.js` – hours, groups, info, `payments.online` flag, optional `business` {legalName, outlets[], phone, email} for policies page.
 - `policies.html` – terms/privacy/refunds (contact details still missing).
