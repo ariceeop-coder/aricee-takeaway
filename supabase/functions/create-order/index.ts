@@ -1,9 +1,9 @@
-import { CORS, json, razorpay } from '../_shared/net.ts';
+import { CORS, withCors, json, razorpay } from '../_shared/net.ts';
 import { isOpen, priceOrder, OUTLETS, DEFAULT_SETTINGS } from '../_shared/pricing.ts';
 import { loadCoupon } from '../_shared/coupons.ts';
 import { admin } from '../_shared/db.ts';
 
-Deno.serve(async (req) => {
+Deno.serve(withCors(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
   try {
@@ -73,4 +73,4 @@ Deno.serve(async (req) => {
   } catch (e) {
     return json({ error: (e as Error).message || 'Something went wrong' }, 400);
   }
-});
+}));

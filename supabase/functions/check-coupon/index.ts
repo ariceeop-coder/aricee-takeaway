@@ -1,10 +1,10 @@
-import { CORS, json } from '../_shared/net.ts';
+import { CORS, withCors, json } from '../_shared/net.ts';
 import { couponDiscount, OUTLETS } from '../_shared/pricing.ts';
 import { loadCoupon } from '../_shared/coupons.ts';
 import { admin } from '../_shared/db.ts';
 
 // Lets the customer page check a promo code before ordering. The real check is repeated when the order is placed.
-Deno.serve(async (req) => {
+Deno.serve(withCors(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
   try {
@@ -22,4 +22,4 @@ Deno.serve(async (req) => {
   } catch (e) {
     return json({ error: (e as Error).message || 'This coupon code is not valid' }, 400);
   }
-});
+}));

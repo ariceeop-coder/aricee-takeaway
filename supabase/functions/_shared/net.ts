@@ -1,11 +1,25 @@
 // Shared helpers for the payment functions (CORS, signatures, Razorpay calls).
+// Websites allowed to call these functions. The first one is the main site; the old GitHub address stays allowed so old links/QR codes keep working.
+export const ALLOWED_ORIGINS = ['https://takeaway.aricee.in', 'https://ariceeop-coder.github.io'];
 export const CORS: Record<string, string> = {
-  'Access-Control-Allow-Origin': 'https://ariceeop-coder.github.io',
+  'Access-Control-Allow-Origin': ALLOWED_ORIGINS[0],
   'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 export function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
+}
+
+// Wraps a handler so every response carries the caller's origin when it is on the allowed list.
+export function withCors(h: (req: Request) => Promise<Response> | Response) {
+  return async (req: Request): Promise<Response> => {
+    const res = await h(req);
+    const o = req.headers.get('origin') || '';
+    const headers = new Headers(res.headers);
+    headers.set('Access-Control-Allow-Origin', ALLOWED_ORIGINS.includes(o) ? o : ALLOWED_ORIGINS[0]);
+    headers.append('Vary', 'Origin');
+    return new Response(res.body, { status: res.status, headers });
+  };
 }
 
 /* ---------- signatures ---------- */
