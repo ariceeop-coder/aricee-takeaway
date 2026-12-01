@@ -31,3 +31,11 @@ BUILT, check git log to see if pushed: owner console, settings-driven Happy Hour
 
 ## Waiting on the owner
 Menu-card redesign reference; go-ahead for custom-domain move (then: Pages custom domain/CNAME, CORS in 4 functions, Razorpay domain approval, new QR posters, policies URL); policies contact details; check 4 paid-but-cancelled orders in Razorpay (#9,#10 Harlur; #44,#47 Aricee); GitHub 2FA; leaked-password protection (advisor still shows off); attendance app index.html (Netlify, tables staff_attendance/attendance publicly readable); OTP for counter orders (deferred).
+
+## Pending in a NEW chat (as of 2026-12-01)
+- Main website aricee.in: built Figma landing page is ready (zip given to the owner: aricee-website.zip = built site at root + CNAME `aricee.in` + .nojekyll + source/ React project). Sandbox cannot create GitHub repos: owner must create PUBLIC repo `ariceeop-coder/aricee-website` (empty), then attach it (add_repo) and push the zip contents to main, enable Pages (branch main, root). Landing buttons already link to takeaway.aricee.in/ecity/ and /harlur/.
+- GoDaddy DNS for aricee.in: delete parked A @, add A @ -> 185.199.108.153, .109.153, .110.153, .111.153; CNAME www -> ariceeop-coder.github.io. `takeaway` CNAME already set (ariceeop-coder.github.io) and working.
+- Landing page TODO: real Swiggy/Zomato/Ownly store links; verify "4.8 Rating"/"Free delivery on first order" claims; remove footer note "Offers and ratings shown as supplied in the design".
+- Razorpay: add takeaway.aricee.in as approved website; reprint QR posters (point straight to /ecity/ and /harlur/); old EC QR lands on outlet picker.
+- GST: off by default (per-device Settings > Print GST); owner asked about controlling it from owner page -> propose per-outlet GST switch in outlet_settings + owner page.
+- Counter-bill customer name/phone done; owner refunds page parked by owner ("check later").
