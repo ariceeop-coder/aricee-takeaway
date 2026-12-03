@@ -171,7 +171,7 @@ function istNow() { return new Date(new Date().toLocaleString('en-US', { timeZon
 function isOpen() { const h = istNow().getHours(); return h >= X.hours.open && h < X.hours.close; }
 function fmtHour(h) { const s = h >= 12 ? 'PM' : 'AM'; return ((h + 11) % 12 + 1) + ' ' + s; }
 const HH_CATEGORIES = ['Lite Bites', 'Indus Wraps'];
-let OFFER = { happy_hour_enabled: true, hh_start: 16, hh_end: 19, hh_pct: 50 };   // replaced by the owner's settings (table outlet_settings) when the page loads
+let OFFER = { happy_hour_enabled: true, hh_start: 16, hh_end: 19, hh_pct: 50, gst_enabled: false, gst_pct: 5 };   // replaced by the owner's settings (table outlet_settings) when the page loads
 const COUPON_ON = true;
 function happyHourOn() { if (!OFFER.happy_hour_enabled) return false; const h = istNow().getHours(); return h >= OFFER.hh_start && h < OFFER.hh_end; }
 function infoOf(item) { const x = X.info[item.id] || {}; return { d: item.desc || x.d, i: item.photo || x.i, f: item.food || x.f }; }
@@ -189,7 +189,10 @@ function couponDisc() {
   return Math.round((c.kind === 'percent' ? Math.round(sub * c.value) / 100 : Math.min(c.value, sub)) * 100) / 100;
 }
 function couponLabel(c) { return c.kind === 'percent' ? c.value + '% off' : '₹' + c.value + ' off'; }
-function payableTotal() { return Math.round((cartTotal() - couponDisc()) * 100) / 100; }
+function netTotal() { return Math.round((cartTotal() - couponDisc()) * 100) / 100; }
+// GST is added on top of the discounted subtotal (same rounding as the server and billing screens)
+function gstAmt() { return OFFER.gst_enabled ? Math.round(Math.round(netTotal() * OFFER.gst_pct / 2) / 100 * 2 * 100) / 100 : 0; }
+function payableTotal() { return Math.round((netTotal() + gstAmt()) * 100) / 100; }
 function cleanPhone(v) { let d = String(v || '').replace(/\D/g, ''); if (d.length === 12 && d.startsWith('91')) d = d.slice(2); if (d.length === 11 && d.startsWith('0')) d = d.slice(1); return d; }
 const rupee = n => 'Rs.' + (Math.round(n * 100) / 100).toString().replace(/\.(\d)$/, '.$10');
 function money(n) { return '₹' + (Math.round(n * 100) / 100).toString(); }
@@ -197,7 +200,7 @@ function esc(s) { return String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&
 const $ = id => document.getElementById(id);
 
 async function loadMenu() {
-  try { const { data: st } = await supa.from('outlet_settings').select('*').eq('brand', OUTLET).maybeSingle(); if (st) OFFER = { happy_hour_enabled: !!st.happy_hour_enabled, hh_start: st.hh_start, hh_end: st.hh_end, hh_pct: st.hh_pct }; } catch (_) {}
+  try { const { data: st } = await supa.from('outlet_settings').select('*').eq('brand', OUTLET).maybeSingle(); if (st) OFFER = { happy_hour_enabled: !!st.happy_hour_enabled, hh_start: st.hh_start, hh_end: st.hh_end, hh_pct: st.hh_pct, gst_enabled: !!st.gst_enabled, gst_pct: Number(st.gst_pct) || 0 }; } catch (_) {}
   const { data, error } = await supa.from('menu_items').select('*').order('sort_order', { ascending: true });
   if (error) { $('app').innerHTML = '<div class="loading">Could not load the menu. Please try again in a moment.</div>'; return; }
   let rows = (data || []).filter(m => Number(m.price) > 0 && (m.brand || 'Aricee') === 'Aricee')
@@ -328,7 +331,7 @@ function vegCls(f) { return f === 'Veg' ? 'v' : f === 'Egg' ? 'e' : f ? 'n' : 'v
 /* ---------- cart sheet ---------- */
 function openCart() {
   state.sheet = { type: 'cart' };
-  const sub = cartTotal(), disc = couponDisc(), total = payableTotal();
+  const sub = cartTotal(), disc = couponDisc(), gst = gstAmt(), total = payableTotal();
   $('overlay-root').innerHTML = `
     <div class="overlay" id="ov"><div class="sheet">
       <div class="sheet-head"><h3>Your order</h3><button class="x" id="sx">✕</button></div>
@@ -346,7 +349,7 @@ function openCart() {
           ? `<div class="couponbox ok">🎟 <b>${esc(state.coupon.code)}</b> applied · ${esc(couponLabel(state.coupon))} <button id="coupon-rm" class="lnk">Remove</button></div>`
           : `<div class="couponbox"><input id="coupon-in" placeholder="Coupon code" value="${esc(state.couponInput)}" autocomplete="off" autocapitalize="characters"><button id="coupon-apply">Apply</button></div>${state.couponMsg ? `<div class="payerr">${esc(state.couponMsg)}</div>` : ''}`) : ''}
         <div class="bill">
-          ${disc > 0 ? `<div class="row"><span>Subtotal</span><span>${money(sub)}</span></div><div class="row" style="color:var(--good)"><span>${esc(state.coupon.code)} (${esc(couponLabel(state.coupon))})</span><span>−${money(disc)}</span></div>` : ''}
+          ${disc > 0 || gst > 0 ? `<div class="row"><span>Subtotal</span><span>${money(sub)}</span></div>` : ''}${disc > 0 ? `<div class="row" style="color:var(--good)"><span>${esc(state.coupon.code)} (${esc(couponLabel(state.coupon))})</span><span>−${money(disc)}</span></div>` : ''}${gst > 0 ? `<div class="row"><span>GST (${OFFER.gst_pct}%)</span><span>${money(gst)}</span></div>` : ''}
           <div class="row t"><span>To pay</span><span>${money(total)}</span></div>
         </div>
         ${state.cart.length ? `<div class="custbox">

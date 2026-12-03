@@ -1271,7 +1271,7 @@ function loadMenu() {
 /* ---------- happy hour: 50% off Lite Bites & Wraps, 4pm-7pm, pickup only ---------- */
 const HAPPY_HOUR_CATEGORIES = ['Lite Bites', 'Indus Wraps'];
 // offers are set by the owner (table outlet_settings); these are the defaults until they load
-const OFFER_DEFAULTS = { happy_hour_enabled: true, hh_start: 16, hh_end: 19, hh_pct: 50, student_enabled: true, student_pct: 15, manual_discount_enabled: true };
+const OFFER_DEFAULTS = { happy_hour_enabled: true, hh_start: 16, hh_end: 19, hh_pct: 50, student_enabled: true, student_pct: 15, manual_discount_enabled: true, gst_enabled: false, gst_pct: 5, gstin: '' };
 const HH_TAG_RE = /\s\(Happy Hour -\d+%\)$/;
 const hhTag = () => ' (Happy Hour -' + state.offer.hh_pct + '%)';
 function isHappyHourActive() {
@@ -1459,14 +1459,15 @@ function cartTotals() {
     ? state.cart.filter(c => !c.happyHour).reduce((s,c) => s + c.price * c.qty, 0)
     : subtotal;
   let discountAmt = state.discount.type === 'percent'
-    ? eligible * (state.discount.value / 100)
+    ? Math.round(eligible * state.discount.value) / 100
     : state.discount.value;
-  discountAmt = Math.min(Math.max(discountAmt, 0), subtotal);
-  const taxable = subtotal - discountAmt;
-  const gstOn = !!state.settings.gstEnabled;
-  const cgstAmt = gstOn ? taxable * (state.settings.cgst/100) : 0;
-  const sgstAmt = gstOn ? taxable * (state.settings.sgst/100) : 0;
-  const total = taxable + cgstAmt + sgstAmt;
+  discountAmt = Math.round(Math.min(Math.max(discountAmt, 0), subtotal) * 100) / 100;
+  const taxable = Math.round((subtotal - discountAmt) * 100) / 100;
+  // GST is set by the owner per outlet (owner console) and added on top; same rounding as the customer page and server
+  const gstOn = !!state.offer.gst_enabled;
+  const half = gstOn ? Math.round(taxable * (Number(state.offer.gst_pct) || 0) / 2) / 100 : 0;
+  const cgstAmt = half, sgstAmt = half;
+  const total = Math.round((taxable + cgstAmt + sgstAmt) * 100) / 100;
   return { subtotal, discountAmt, cgstAmt, sgstAmt, total };
 }
 
@@ -1538,7 +1539,7 @@ function buildBillBytes(order, totals) {
   wrapText(brandName, w).forEach(ln => push(textToBytes(ln + '\n')));
   push([0x1B, 0x45, 0x00]);
   push(textToBytes('Takeaway Bill\n'));
-  if (state.settings.gstEnabled && state.settings.gstin && (totals.cgstAmt > 0 || totals.sgstAmt > 0)) push(textToBytes('GSTIN: ' + state.settings.gstin + '\n'));
+  if (state.offer.gst_enabled && (state.offer.gstin || state.settings.gstin) && (totals.cgstAmt > 0 || totals.sgstAmt > 0)) push(textToBytes('GSTIN: ' + (state.offer.gstin || state.settings.gstin) + '\n'));
   push([0x1B, 0x61, 0x00]);
   push(textToBytes('-'.repeat(w) + '\n'));
   push(textToBytes(padLine('Bill #' + order.orderNo, order.time, w) + '\n'));
@@ -1559,9 +1560,9 @@ function buildBillBytes(order, totals) {
   if (totals.discountAmt > 0) {
     push(textToBytes(padLine('Discount', '-Rs.' + totals.discountAmt.toFixed(2), w) + '\n'));
   }
-  if (state.settings.gstEnabled && (totals.cgstAmt > 0 || totals.sgstAmt > 0)) { // never print GST lines with a zero amount
-    push(textToBytes(padLine('CGST ' + state.settings.cgst + '%', 'Rs.' + totals.cgstAmt.toFixed(2), w) + '\n'));
-    push(textToBytes(padLine('SGST ' + state.settings.sgst + '%', 'Rs.' + totals.sgstAmt.toFixed(2), w) + '\n'));
+  if (state.offer.gst_enabled && (totals.cgstAmt > 0 || totals.sgstAmt > 0)) { // never print GST lines with a zero amount
+    push(textToBytes(padLine('CGST ' + (Number(state.offer.gst_pct) / 2) + '%', 'Rs.' + totals.cgstAmt.toFixed(2), w) + '\n'));
+    push(textToBytes(padLine('SGST ' + (Number(state.offer.gst_pct) / 2) + '%', 'Rs.' + totals.sgstAmt.toFixed(2), w) + '\n'));
   }
   push(textToBytes('-'.repeat(w) + '\n'));
   push([0x1D, 0x21, 0x01]);
@@ -2091,10 +2092,8 @@ function renderSettings() {
 
     <div class="card">
       <h3>GST</h3>
-      <div class="field" style="display:flex;align-items:center;gap:10px;margin-bottom:${s.gstEnabled?'14px':'0'};">
-        <input type="checkbox" id="s-gst-enabled" ${s.gstEnabled?'checked':''} style="width:auto;">
-        <label style="margin:0;">Print GST on bill</label>
-      </div>
+      <p class="helptext" style="margin:0;">${state.offer.gst_enabled ? 'GST ' + state.offer.gst_pct + '% is added to every bill (CGST ' + (state.offer.gst_pct/2) + '% + SGST ' + (state.offer.gst_pct/2) + '%).' : 'GST is off for this outlet — bills show a flat total.'} This is set by the owner in the owner console.</p>
+    </div>
       ${s.gstEnabled ? `
       <div class="row2">
         <div class="field"><label>CGST %</label><input type="number" step="0.1" id="s-cgst" value="${s.cgst}"></div>
@@ -2248,11 +2247,6 @@ function attachHandlers() {
   if (saveBtn) saveBtn.onclick = () => {
     state.settings.aricee_name = document.getElementById('s-aricee').value;
     state.settings.gstin = document.getElementById('s-gstin').value;
-    state.settings.gstEnabled = document.getElementById('s-gst-enabled').checked;
-    const cgstEl = document.getElementById('s-cgst');
-    const sgstEl = document.getElementById('s-sgst');
-    if (cgstEl) state.settings.cgst = parseFloat(cgstEl.value) || 0;
-    if (sgstEl) state.settings.sgst = parseFloat(sgstEl.value) || 0;
     const [pw, pmm] = document.getElementById('s-paper').value.split(':').map(Number);
     state.settings.paperWidth = pw; state.settings.paperMm = pmm;
     state.settings.printMode = document.getElementById('s-printmode').value;
@@ -2262,8 +2256,6 @@ function attachHandlers() {
     render();
     toast('Settings saved.');
   };
-  const gstToggle = document.getElementById('s-gst-enabled');
-  if (gstToggle) gstToggle.onchange = () => { state.settings.gstEnabled = gstToggle.checked; persist(); render(); };
 }
 
 /* ---------- auth ---------- */
@@ -2402,6 +2394,9 @@ function playNewOrderSound() {
   note(783.99, 0.22, 0.65, 0.24);
 }
 
+/* GST (both halves) on an amount, using the owner's setting for this outlet */
+function gstOf(net) { return state.offer.gst_enabled ? Math.round(Math.round(net * (Number(state.offer.gst_pct) || 0) / 2) / 100 * 2 * 100) / 100 : 0; }
+
 /* discount a promo code gives on a (possibly edited) order total */
 function couponDiscFor(o, sub) {
   if (!o.coupon_code) return 0;
@@ -2475,7 +2470,7 @@ async function acceptOnlineOrder(order) {
   // accepting prints the bill straight away (no separate KOT); customer sees "Being prepared"
   printBillAndCheckout('accepted');
   const cd = couponDiscFor(order, newTotal);
-  await sbRun(supa.from('orders').update({ items, subtotal: newTotal, discount_amt: cd, total: Math.round((newTotal - cd) * 100) / 100 }).eq('id', order.id));
+  await sbRun(supa.from('orders').update({ items, subtotal: newTotal, discount_amt: cd, gst_amt: gstOf(newTotal - cd), total: Math.round(((newTotal - cd) + gstOf(newTotal - cd)) * 100) / 100 }).eq('id', order.id));
 }
 
 function changeOnlineItemQty(orderId, idx, delta) {

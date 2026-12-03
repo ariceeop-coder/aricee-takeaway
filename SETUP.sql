@@ -113,3 +113,4 @@ alter table outlet_settings enable row level security; alter table coupons enabl
 -- policies: outlet_settings select for anon+authenticated, write only when my_outlet()='ALL'; coupons all operations only when my_outlet()='ALL'
 -- verified by JWT simulation: owner can write; both staff logins denied on coupons, outlet_settings, menu_items writes
 alter table bills add column if not exists customer_name text, add column if not exists customer_phone text; -- counter customer details (applied live)
+alter table outlet_settings add column if not exists gst_enabled boolean not null default false, add column if not exists gst_pct numeric not null default 5, add column if not exists gstin text; alter table orders add column if not exists gst_amt numeric not null default 0; -- GST per outlet, owner-controlled (applied live)

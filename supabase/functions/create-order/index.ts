@@ -47,14 +47,14 @@ Deno.serve(withCors(async (req) => {
 
     const note = typeof body.note === 'string' ? body.note.slice(0, 200) : null;
     const { data: order, error: oe } = await db.from('orders').insert({
-      brand, items: priced.items, subtotal: priced.subtotal, discount_amt: priced.discount, coupon_code: priced.coupon, coupon_type: coupon ? coupon.kind : null, coupon_value: coupon ? coupon.value : null, total: priced.total,
+      brand, items: priced.items, subtotal: priced.subtotal, discount_amt: priced.discount, gst_amt: priced.gst, coupon_code: priced.coupon, coupon_type: coupon ? coupon.kind : null, coupon_value: coupon ? coupon.value : null, total: priced.total,
       customer_name: customerName, customer_phone: phone,
       status: method === 'online' ? 'awaiting_payment' : 'pending',
       payment_method: method, payment_status: 'unpaid', customer_note: note, client_ip: ip,
     }).select('id, order_no').single();
     if (oe || !order) throw new Error('Could not save your order');
 
-    if (method === 'counter') return json({ order_id: order.id, order_no: order.order_no, method, total: priced.total, discount: priced.discount });
+    if (method === 'counter') return json({ order_id: order.id, order_no: order.order_no, method, total: priced.total, discount: priced.discount, gst: priced.gst });
 
     try {
       const rp = await razorpay('/orders', {

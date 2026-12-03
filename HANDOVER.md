@@ -37,5 +37,5 @@ Menu-card redesign reference; go-ahead for custom-domain move (then: Pages custo
 - GoDaddy DNS for aricee.in: delete parked A @, add A @ -> 185.199.108.153, .109.153, .110.153, .111.153; CNAME www -> ariceeop-coder.github.io. `takeaway` CNAME already set (ariceeop-coder.github.io) and working.
 - Landing page TODO: real Swiggy/Zomato/Ownly store links; verify "4.8 Rating"/"Free delivery on first order" claims; remove footer note "Offers and ratings shown as supplied in the design".
 - Razorpay: add takeaway.aricee.in as approved website; reprint QR posters (point straight to /ecity/ and /harlur/); old EC QR lands on outlet picker.
-- GST: off by default (per-device Settings > Print GST); owner asked about controlling it from owner page -> propose per-outlet GST switch in outlet_settings + owner page.
+- GST: DONE 2026-12-03. 5% added ON TOP (CGST 2.5 + SGST 2.5), both outlets, controlled per outlet in owner console (outlet_settings.gst_enabled/gst_pct/gstin). Same rounding formula in pricing.ts gstSplit, customer template gstAmt(), staff cartTotals/gstOf. Orders have gst_amt. Staff device GST settings removed.
 - Counter-bill customer name/phone done; owner refunds page parked by owner ("check later").

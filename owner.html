@@ -356,13 +356,15 @@ function itemDialog(id) {
 /* --- offers & promo codes --- */
 const hourOpts = (v) => Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${Number(v) === h ? 'selected' : ''}>${h === 0 ? '12 AM' : h < 12 ? h + ' AM' : h === 12 ? '12 PM' : (h - 12) + ' PM'}</option>`).join('');
 function viewOffers() {
-  const card = o => { const s = S.settings[o] || { happy_hour_enabled: false, hh_start: 16, hh_end: 19, hh_pct: 50, student_enabled: false, student_pct: 15, manual_discount_enabled: true };
+  const card = o => { const s = S.settings[o] || { happy_hour_enabled: false, hh_start: 16, hh_end: 19, hh_pct: 50, student_enabled: false, student_pct: 15, manual_discount_enabled: true, gst_enabled: false, gst_pct: 5, gstin: '' };
     return `<div class="card"><h2>${OUTLET_NAME[o]}</h2>
       <label class="sw"><input type="checkbox" id="${o}-hh" ${s.happy_hour_enabled ? 'checked' : ''}> <b>Happy Hour</b></label>
       <div class="row" style="margin:8px 0 14px;">from <select id="${o}-hs">${hourOpts(s.hh_start)}</select> to <select id="${o}-he">${hourOpts(s.hh_end)}</select> · <input id="${o}-hp" type="number" min="1" max="90" value="${esc(s.hh_pct)}" style="width:70px;"> % off <span class="soft small">(Lite Bites &amp; Indus Wraps)</span></div>
       <label class="sw"><input type="checkbox" id="${o}-st" ${s.student_enabled ? 'checked' : ''}> <b>Student discount</b> button on the billing screen</label>
       <div class="row" style="margin:8px 0 14px;"><input id="${o}-sp" type="number" min="1" max="90" value="${esc(s.student_pct)}" style="width:70px;"> % off</div>
       <label class="sw"><input type="checkbox" id="${o}-md" ${s.manual_discount_enabled ? 'checked' : ''}> <b>Staff can type a manual discount</b> at billing</label>
+      <div style="margin-top:14px;"><label class="sw"><input type="checkbox" id="${o}-gs" ${s.gst_enabled ? 'checked' : ''}> <b>Add GST</b> to customer orders and bills</label></div>
+      <div class="row" style="margin:8px 0 0;"><input id="${o}-gp" type="number" min="0" max="28" step="0.5" value="${esc(s.gst_pct)}" style="width:70px;"> % total (split equally into CGST and SGST) <input id="${o}-gn" placeholder="GSTIN (printed on bill)" value="${esc(s.gstin || '')}" maxlength="15" style="flex:1;min-width:170px;text-transform:uppercase;"></div>
       <div class="row" style="margin-top:14px;"><button class="btn" data-savest="${o}">Save ${OUTLET_NAME[o]}</button></div></div>`; };
   return `<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr));">${OUTLETS.map(card).join('')}</div>
     <p class="soft small" style="margin-top:0;">Changes reach the customer pages straight away and staff screens the next time they refresh or log in.</p>
@@ -417,7 +419,9 @@ function couponDialog(code) {
 async function saveSettings(o) {
   const g = id => $(o + '-' + id);
   const row = { brand: o, happy_hour_enabled: g('hh').checked, hh_start: Number(g('hs').value), hh_end: Number(g('he').value), hh_pct: Number(g('hp').value),
-    student_enabled: g('st').checked, student_pct: Number(g('sp').value), manual_discount_enabled: g('md').checked, updated_at: new Date().toISOString() };
+    student_enabled: g('st').checked, student_pct: Number(g('sp').value), manual_discount_enabled: g('md').checked, gst_enabled: g('gs').checked, gst_pct: Number(g('gp').value), gstin: g('gn').value.trim().toUpperCase() || null, updated_at: new Date().toISOString() };
+  if (!(row.gst_pct >= 0 && row.gst_pct <= 28)) { toast('GST must be between 0 and 28'); return; }
+  if (row.gst_enabled && row.gstin && !/^[0-9A-Z]{15}$/.test(row.gstin)) { toast('A GSTIN has 15 letters/numbers'); return; }
   if (row.hh_end <= row.hh_start) { toast('Happy Hour must end after it starts'); return; }
   if (!(row.hh_pct >= 1 && row.hh_pct <= 90) || !(row.student_pct >= 1 && row.student_pct <= 90)) { toast('Percentages must be between 1 and 90'); return; }
   const { error } = await supa.from('outlet_settings').upsert(row);

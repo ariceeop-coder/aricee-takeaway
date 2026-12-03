@@ -12,11 +12,13 @@ export function isOpen(now: Date = new Date()): boolean {
 
 /* ---------- offers (settings come from the owner page, table outlet_settings) ---------- */
 const HH_CATEGORIES = ['Lite Bites', 'Indus Wraps'];
-export type Settings = { happy_hour_enabled: boolean; hh_start: number; hh_end: number; hh_pct: number };
+export type Settings = { happy_hour_enabled: boolean; hh_start: number; hh_end: number; hh_pct: number; gst_enabled?: boolean; gst_pct?: number };
 export const DEFAULT_SETTINGS: Record<string, Settings> = {
   Aricee: { happy_hour_enabled: true, hh_start: 16, hh_end: 19, hh_pct: 50 },
   Harlur: { happy_hour_enabled: false, hh_start: 16, hh_end: 19, hh_pct: 50 },
 };
+// GST is added on top of the discounted subtotal and split equally into CGST and SGST (same formula on the phone and billing screens).
+export function gstSplit(net: number, pct: number) { const half = Math.round(net * pct / 2) / 100; return { cgst: half, sgst: half, gst: Math.round(half * 2 * 100) / 100 }; }
 export function happyHourOn(s: Settings, now: Date = new Date()): boolean {
   const h = istHour(now); return !!s.happy_hour_enabled && h >= s.hh_start && h < s.hh_end;
 }
@@ -83,5 +85,7 @@ export function priceOrder(brand: string, lines: Line[], menuRows: MenuRow[], no
   const subtotal = Math.round(total * 100) / 100;
   const discount = coupon ? couponDiscount(coupon, brand, subtotal, now) : 0;
   const net = Math.round((subtotal - discount) * 100) / 100;
-  return { items, subtotal, discount, coupon: coupon ? coupon.code : null, total: net, paise: Math.round(net * 100) };
+  const gst = settings.gst_enabled ? gstSplit(net, Number(settings.gst_pct) || 0).gst : 0;
+  const grand = Math.round((net + gst) * 100) / 100;
+  return { items, subtotal, discount, coupon: coupon ? coupon.code : null, gst, total: grand, paise: Math.round(grand * 100) };
 }
