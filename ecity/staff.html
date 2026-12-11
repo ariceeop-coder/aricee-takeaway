@@ -2102,6 +2102,18 @@ function renderSettings() {
     </div>
 
     <div class="card">
+      <h3>New order sound</h3>
+      <div class="field" style="display:flex;align-items:center;gap:10px;"><input type="checkbox" id="s-sound-on" ${s.soundEnabled === false ? '' : 'checked'} style="width:auto;"><label style="margin:0;">Play a sound for new online orders</label></div>
+      <div class="field"><label>Sound</label><select id="s-sound">${Object.entries(SOUND_NAMES).map(([k, v]) => `<option value="${k}" ${(s.soundType || 'doorbell') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+      <div class="row2">
+        <div class="field"><label>Volume</label><select id="s-sound-vol">${[['low', 'Low'], ['medium', 'Medium'], ['high', 'High']].map(([k, v]) => `<option value="${k}" ${(s.soundVolume || 'high') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+        <div class="field"><label>Repeat</label><select id="s-sound-rep">${[['once', 'Once'], ['three', '3 times'], ['until', 'Until accepted']].map(([k, v]) => `<option value="${k}" ${(s.soundRepeat || 'until') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+      </div>
+      <button class="icon-btn" id="s-sound-test" style="font-weight:700;">▶ Test sound</button>
+      <p class="helptext" style="margin-top:8px;">Tap anywhere on the screen once after opening this page, so the browser lets it play sound. Turn the phone/tablet volume up.</p>
+    </div>
+
+    <div class="card">
       <h3>Printing</h3>
       <div class="field">
         <p class="helptext" style="margin:0 0 6px;">Print method</p>
@@ -2238,6 +2250,11 @@ function attachHandlers() {
     };
   });
 
+  const testBtn = document.getElementById('s-sound-test');
+  if (testBtn) testBtn.onclick = () => { unlockAudio(); setTimeout(() => ringOnce(document.getElementById('s-sound').value, document.getElementById('s-sound-vol').value), 80); };
+  const soundSel = document.getElementById('s-sound');
+  if (soundSel) soundSel.onchange = () => testBtn.click();
+
   const connectBtn = document.getElementById('connect-ble');
   if (connectBtn) connectBtn.onclick = connectBLE;
   const logoutBtn = document.getElementById('logout-btn');
@@ -2250,6 +2267,7 @@ function attachHandlers() {
     const [pw, pmm] = document.getElementById('s-paper').value.split(':').map(Number);
     state.settings.paperWidth = pw; state.settings.paperMm = pmm;
     state.settings.printMode = document.getElementById('s-printmode').value;
+    state.settings.soundEnabled = document.getElementById('s-sound-on').checked; state.settings.soundType = document.getElementById('s-sound').value; state.settings.soundVolume = document.getElementById('s-sound-vol').value; state.settings.soundRepeat = document.getElementById('s-sound-rep').value; if (!state.settings.soundEnabled) stopRinging();
     state.settings.billFont = document.getElementById('s-billfont').value;
     state.settings.billBold = document.getElementById('s-billbold').checked;
     persist();
@@ -2371,27 +2389,43 @@ function unlockAudio() {
 document.addEventListener('click', unlockAudio);
 document.addEventListener('touchstart', unlockAudio);
 
+const SOUND_NAMES = { chime: 'Soft chime', doorbell: 'Doorbell (ding-dong)', bell: 'Loud bell', kaching: 'Ka-ching', alert: 'Urgent alert' };
+const SOUND_VOL = { low: 0.45, medium: 0.9, high: 1.6 };
+let ringTimer = null;
+function ringOnce(type, volKey) {
+  if (!audioCtx) return;
+  const ctx = audioCtx, now = ctx.currentTime;
+  type = type || state.settings.soundType || 'doorbell';
+  const master = ctx.createGain(); master.gain.value = Math.min(1, (SOUND_VOL[volKey || state.settings.soundVolume] || SOUND_VOL.high) / 1.6 + 0.0);
+  const comp = ctx.createDynamicsCompressor(); master.connect(comp).connect(ctx.destination);
+  // one voice: oscillator with a quick attack and exponential decay
+  function tone(freq, start, dur, peak, wave) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = wave || 'sine'; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, now + start);
+    g.gain.linearRampToValueAtTime(peak, now + start + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + start + dur);
+    o.connect(g).connect(master); o.start(now + start); o.stop(now + start + dur + 0.05);
+  }
+  // bell timbre: fundamental plus bright partials that die faster
+  function bell(freq, start, dur, peak) { tone(freq, start, dur, peak, 'sine'); tone(freq * 2.76, start, dur * 0.5, peak * 0.45, 'sine'); tone(freq * 5.4, start, dur * 0.25, peak * 0.2, 'sine'); }
+  if (type === 'chime') { tone(523.25, 0, 0.5, 0.5, 'triangle'); tone(659.25, 0.11, 0.5, 0.45, 'triangle'); tone(783.99, 0.22, 0.65, 0.4, 'triangle'); }
+  else if (type === 'bell') { bell(880, 0, 1.6, 0.9); bell(880, 0.5, 1.6, 0.7); bell(880, 1.0, 1.8, 0.6); }
+  else if (type === 'kaching') { bell(1318.5, 0, 0.5, 0.8); bell(1760, 0.13, 1.3, 0.9); }
+  else if (type === 'alert') { for (let i = 0; i < 4; i++) { tone(988, i * 0.28, 0.2, 0.7, 'square'); tone(1319, i * 0.28 + 0.14, 0.12, 0.5, 'square'); } }
+  else { bell(659.25, 0, 0.9, 0.9); bell(523.25, 0.55, 1.5, 0.9); }   // doorbell
+}
+function stopRinging() { if (ringTimer) { clearInterval(ringTimer); ringTimer = null; } }
 function playNewOrderSound() {
   if (state.settings.soundEnabled === false) return;
   if (!audioCtx) return;
-  const ctx = audioCtx;
-  const now = ctx.currentTime;
-  function note(freq, start, dur, gainPeak) {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.frequency.value = freq;
-    osc.type = 'triangle';
-    gain.gain.setValueAtTime(0.0001, now + start);
-    gain.gain.linearRampToValueAtTime(gainPeak, now + start + 0.015);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + start + dur);
-    osc.connect(gain).connect(ctx.destination);
-    osc.start(now + start);
-    osc.stop(now + start + dur + 0.02);
+  ringOnce();
+  const mode = state.settings.soundRepeat || 'until';
+  if (mode === 'three') { setTimeout(ringOnce, 3500); setTimeout(ringOnce, 7000); }
+  else if (mode === 'until' && !ringTimer) {
+    // keeps ringing every few seconds until nobody is waiting to be accepted
+    ringTimer = setInterval(() => { if (state.settings.soundEnabled === false || !(state.onlineOrders || []).length) { stopRinging(); return; } ringOnce(); }, 4000);
   }
-  // soft ascending chime: C5, E5, G5
-  note(523.25, 0, 0.5, 0.28);
-  note(659.25, 0.11, 0.5, 0.26);
-  note(783.99, 0.22, 0.65, 0.24);
 }
 
 /* GST (both halves) on an amount, using the owner's setting for this outlet */
