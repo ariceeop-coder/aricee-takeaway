@@ -39,3 +39,5 @@ Menu-card redesign reference; go-ahead for custom-domain move (then: Pages custo
 - Razorpay: add takeaway.aricee.in as approved website; reprint QR posters (point straight to /ecity/ and /harlur/); old EC QR lands on outlet picker.
 - GST: DONE 2026-12-03. 5% added ON TOP (CGST 2.5 + SGST 2.5), both outlets, controlled per outlet in owner console (outlet_settings.gst_enabled/gst_pct/gstin). Same rounding formula in pricing.ts gstSplit, customer template gstAmt(), staff cartTotals/gstOf. Orders have gst_amt. Staff device GST settings removed.
 - Counter-bill customer name/phone done; owner refunds page parked by owner ("check later").
+
+- New-order sound: staff Settings has sound picker (phone ring = sounds/phone-ring.mp3 default, plus synthesized doorbell/bell/etc), volume, repeat (default: ring until accepted). Per-device setting.

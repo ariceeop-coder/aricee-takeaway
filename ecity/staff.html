@@ -2104,7 +2104,7 @@ function renderSettings() {
     <div class="card">
       <h3>New order sound</h3>
       <div class="field" style="display:flex;align-items:center;gap:10px;"><input type="checkbox" id="s-sound-on" ${s.soundEnabled === false ? '' : 'checked'} style="width:auto;"><label style="margin:0;">Play a sound for new online orders</label></div>
-      <div class="field"><label>Sound</label><select id="s-sound">${Object.entries(SOUND_NAMES).map(([k, v]) => `<option value="${k}" ${(s.soundType || 'doorbell') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+      <div class="field"><label>Sound</label><select id="s-sound">${Object.entries(SOUND_NAMES).map(([k, v]) => `<option value="${k}" ${(s.soundType || 'phone') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
       <div class="row2">
         <div class="field"><label>Volume</label><select id="s-sound-vol">${[['low', 'Low'], ['medium', 'Medium'], ['high', 'High']].map(([k, v]) => `<option value="${k}" ${(s.soundVolume || 'high') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
         <div class="field"><label>Repeat</label><select id="s-sound-rep">${[['once', 'Once'], ['three', '3 times'], ['until', 'Until accepted']].map(([k, v]) => `<option value="${k}" ${(s.soundRepeat || 'until') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
@@ -2389,13 +2389,31 @@ function unlockAudio() {
 document.addEventListener('click', unlockAudio);
 document.addEventListener('touchstart', unlockAudio);
 
-const SOUND_NAMES = { chime: 'Soft chime', doorbell: 'Doorbell (ding-dong)', bell: 'Loud bell', kaching: 'Ka-ching', alert: 'Urgent alert' };
+const SOUND_NAMES = { phone: 'Telephone ring (vintage)', chime: 'Soft chime', doorbell: 'Doorbell (ding-dong)', bell: 'Loud bell', kaching: 'Ka-ching', alert: 'Urgent alert' };
 const SOUND_VOL = { low: 0.45, medium: 0.9, high: 1.6 };
 let ringTimer = null;
+
+/* Vintage telephone ringtone (sounds/phone-ring.mp3): rings continuously until the order is accepted */
+let phoneAudio = null, phoneTimer = null, phoneWatch = null, phoneActive = false;
+function phoneEl() { if (!phoneAudio) { phoneAudio = new Audio('../sounds/phone-ring.mp3'); phoneAudio.preload = 'auto'; } return phoneAudio; }
+function stopPhone() { phoneActive = false; if (phoneTimer) { clearTimeout(phoneTimer); phoneTimer = null; } if (phoneWatch) { clearInterval(phoneWatch); phoneWatch = null; } if (phoneAudio) { phoneAudio.onended = null; try { phoneAudio.pause(); } catch (_) {} } }
+function startPhone(mode, volKey) {
+  const a = phoneEl(); const wanted = mode === 'once' ? 1 : mode === 'three' ? 3 : Infinity; let plays = 0;
+  const waiting = () => (state.onlineOrders || []).length > 0;
+  stopPhone(); phoneActive = true; a.volume = Math.min(1, (SOUND_VOL[volKey || state.settings.soundVolume] || SOUND_VOL.high) / 1.6);
+  const play = () => { plays++; if (!a.ended) { try { a.currentTime = 0; } catch (_) {} } const p = a.play(); if (p && p.catch) p.catch(() => {}); };
+  a.onended = () => {
+    if (!phoneActive || plays >= wanted || state.settings.soundEnabled === false) { phoneActive = false; return; }
+    phoneTimer = setTimeout(() => { if (phoneActive && (mode !== 'until' || waiting())) play(); else phoneActive = false; }, 1200);
+  };
+  if (mode === 'until') phoneWatch = setInterval(() => { if (!waiting()) stopPhone(); }, 400);   // silence the moment nothing is waiting
+  play();
+}
 function ringOnce(type, volKey) {
+  type = type || state.settings.soundType || 'phone';
+  if (type === 'phone') { startPhone('once', volKey); return; }
   if (!audioCtx) return;
   const ctx = audioCtx, now = ctx.currentTime;
-  type = type || state.settings.soundType || 'doorbell';
   const master = ctx.createGain(); master.gain.value = Math.min(1, (SOUND_VOL[volKey || state.settings.soundVolume] || SOUND_VOL.high) / 1.6 + 0.0);
   const comp = ctx.createDynamicsCompressor(); master.connect(comp).connect(ctx.destination);
   // one voice: oscillator with a quick attack and exponential decay
@@ -2415,12 +2433,13 @@ function ringOnce(type, volKey) {
   else if (type === 'alert') { for (let i = 0; i < 4; i++) { tone(988, i * 0.28, 0.2, 0.7, 'square'); tone(1319, i * 0.28 + 0.14, 0.12, 0.5, 'square'); } }
   else { bell(659.25, 0, 0.9, 0.9); bell(523.25, 0.55, 1.5, 0.9); }   // doorbell
 }
-function stopRinging() { if (ringTimer) { clearInterval(ringTimer); ringTimer = null; } }
+function stopRinging() { if (ringTimer) { clearInterval(ringTimer); ringTimer = null; } stopPhone(); }
 function playNewOrderSound() {
   if (state.settings.soundEnabled === false) return;
+  const mode = state.settings.soundRepeat || 'until';
+  if ((state.settings.soundType || 'phone') === 'phone') { if (!phoneActive) startPhone(mode); return; }
   if (!audioCtx) return;
   ringOnce();
-  const mode = state.settings.soundRepeat || 'until';
   if (mode === 'three') { setTimeout(ringOnce, 3500); setTimeout(ringOnce, 7000); }
   else if (mode === 'until' && !ringTimer) {
     // keeps ringing every few seconds until nobody is waiting to be accepted
