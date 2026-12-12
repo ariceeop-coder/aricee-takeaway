@@ -114,3 +114,8 @@ alter table outlet_settings enable row level security; alter table coupons enabl
 -- verified by JWT simulation: owner can write; both staff logins denied on coupons, outlet_settings, menu_items writes
 alter table bills add column if not exists customer_name text, add column if not exists customer_phone text; -- counter customer details (applied live)
 alter table outlet_settings add column if not exists gst_enabled boolean not null default false, add column if not exists gst_pct numeric not null default 5, add column if not exists gstin text; alter table orders add column if not exists gst_amt numeric not null default 0; -- GST per outlet, owner-controlled (applied live)
+
+-- Per-outlet menu (Dec 2026): menu_items.outlets text[]  (NULL = sold at every outlet; {Harlur} = Harlur only; {Aricee} = Electronic City only).
+-- Different from hidden_outlets, which means 'sold out right now'.
+-- alter table public.menu_items add column if not exists outlets text[];
+-- Harlur-only items: h1-h14 (Mushroom Pepper bowls, Chicken/Paneer Papdi, lassis, lemonade). Removed from Harlur: n9 n12 n15 n18 n25 n26 m102.

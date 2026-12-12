@@ -24,6 +24,12 @@ for (const [groups, ranges] of SETS) {
   }
 }
 export const X: any = { ...RAW, itemGroups };
+const OV: any = ${JSON.stringify(Object.fromEntries(Object.entries(X.outletOverrides || {}).map(([b, o]) => [b, { groups: o.groups, itemGroups: o.itemGroups }])))};
+// Menu data as seen by one outlet (Harlur has its own customisation groups)
+export function xFor(brand: string): any {
+  const o = OV[brand]; if (!o) return X;
+  return { ...X, groups: { ...X.groups, ...o.groups }, itemGroups: { ...X.itemGroups, ...o.itemGroups } };
+}
 `;
 fs.writeFileSync(path.join(__dirname, '../supabase/functions/_shared/extras.ts'), header + body);
 console.log('extras.ts written', (header + body).length, 'bytes');

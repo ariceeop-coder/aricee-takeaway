@@ -39,7 +39,7 @@ Deno.serve(withCors(async (req) => {
 
     const { data: st } = await db.from('outlet_settings').select('*').eq('brand', brand).maybeSingle();
     const coupon = await loadCoupon(db, String(body.coupon || ''), phone);
-    const { data: menu, error: me } = await db.from('menu_items').select('id, category, name, price, brand, hidden_outlets');
+    const { data: menu, error: me } = await db.from('menu_items').select('id, category, name, price, brand, hidden_outlets, outlets');
     if (me) throw new Error('Menu unavailable');
     const rows = (menu || []).filter((m: any) => (m.brand || 'Aricee') === 'Aricee');
     const priced = priceOrder(brand, body.items, rows as any, new Date(), (st as any) || DEFAULT_SETTINGS[brand], coupon);

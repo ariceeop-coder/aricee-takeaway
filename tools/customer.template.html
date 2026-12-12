@@ -165,6 +165,9 @@ const OUTLET_NAME = '__OUTLET_NAME__';
 const OUTLET_PLACE = '__LOCATION__';
 const PRICE_ADD = __PRICE_ADD__;        // Harlur charges Rs 10 more per item
 const X = window.MENU_EXTRAS || { hours: { open: 11, close: 23 }, groups: {}, itemGroups: {}, info: {}, newItems: [] };
+const _OV = (X.outletOverrides || {})[OUTLET];
+if (_OV) { X.groups = Object.assign({}, X.groups, _OV.groups); X.itemGroups = Object.assign({}, X.itemGroups, _OV.itemGroups); X.info = Object.assign({}, X.info, _OV.info); }
+const onSale = d => !d.outlets || d.outlets.includes(OUTLET);
 
 /* ---------- opening hours (India time) & happy hour ---------- */
 function istNow() { return new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' })); }
@@ -214,7 +217,7 @@ async function loadMenu() {
   try { const { data: st } = await supa.from('outlet_settings').select('*').eq('brand', OUTLET).maybeSingle(); if (st) OFFER = { happy_hour_enabled: !!st.happy_hour_enabled, hh_start: st.hh_start, hh_end: st.hh_end, hh_pct: st.hh_pct, gst_enabled: !!st.gst_enabled, gst_pct: Number(st.gst_pct) || 0 }; } catch (_) {}
   const { data, error } = await supa.from('menu_items').select('*').order('sort_order', { ascending: true });
   if (error) { $('app').innerHTML = '<div class="loading">Could not load the menu. Please try again in a moment.</div>'; return; }
-  let rows = (data || []).filter(m => Number(m.price) > 0 && (m.brand || 'Aricee') === 'Aricee')
+  let rows = (data || []).filter(m => Number(m.price) > 0 && (m.brand || 'Aricee') === 'Aricee' && onSale(m))
     .map(m => ({ id: m.id, category: m.category, name: m.name, price: Number(m.price) + PRICE_ADD, desc: m.description || '', photo: m.photo || '', food: m.food_type || '', soldOut: (m.hidden_outlets || []).includes(OUTLET) }));
   state.menu = rows;
   render();

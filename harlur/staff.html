@@ -1256,6 +1256,9 @@ async function sbRun(query) {
 /* ---------- customisation data (must exist before the menu loads) ---------- */
 const X = window.MENU_EXTRAS || { groups: {}, itemGroups: {}, info: {}, newItems: [] };
 const OUTLET_BRAND = 'Harlur', OUTLET_ADD = 10;
+const _OV = (X.outletOverrides || {})[OUTLET_BRAND];
+if (_OV) { X.groups = Object.assign({}, X.groups, _OV.groups); X.itemGroups = Object.assign({}, X.itemGroups, _OV.itemGroups); X.info = Object.assign({}, X.info, _OV.info); }
+const onSale = d => !d.outlets || d.outlets.includes(OUTLET_BRAND);
 function withNewItems(list) {
   const have = new Set(list.map(m => m.id));
   const add = (X.newItems || []).filter(n => !have.has(n.id))
@@ -2323,7 +2326,7 @@ async function loadMenuFromSupabase() {
   try { const { data: st } = await supa.from('outlet_settings').select('*').eq('brand', OUTLET_BRAND).maybeSingle(); if (st) state.offer = Object.assign({}, OFFER_DEFAULTS, st); } catch (_) {}
   const { data, error } = await supa.from('menu_items').select('*').order('sort_order', { ascending: true });
   if (error || !data) return;
-  const hiddenHere = d => (d.hidden_outlets || []).includes(OUTLET_BRAND);   // sold out at this outlet (set by the owner)
+  const hiddenHere = d => (d.hidden_outlets || []).includes(OUTLET_BRAND) || !onSale(d);   // sold out at this outlet (set by the owner)
   // Harlur menu = the Aricee menu with every price Rs 10 higher (follows Aricee menu changes automatically)
   state.menu = data
     .filter(d => (d.brand || 'Aricee') === 'Aricee' && !hiddenHere(d))

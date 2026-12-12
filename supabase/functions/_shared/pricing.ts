@@ -1,5 +1,5 @@
 // Opening hours, offers and server-side price calculation.
-import { X } from './extras.ts';
+import { X, xFor } from './extras.ts';
 
 /* ---------- India time ---------- */
 export function istHour(now: Date = new Date()): number {
@@ -39,7 +39,7 @@ export function couponDiscount(c: Coupon, brand: string, subtotal: number, now: 
 /* ---------- price calculation (the server never trusts prices sent by the phone) ---------- */
 export const OUTLETS: Record<string, number> = { Aricee: 0, Harlur: 10 };   // Harlur charges Rs 10 more per item
 
-export type MenuRow = { id: string; category: string; name: string; price: number; hidden_outlets?: string[] | null };
+export type MenuRow = { id: string; category: string; name: string; price: number; hidden_outlets?: string[] | null; outlets?: string[] | null };
 export type Line = { id: string; qty: number; mods?: string[] };
 
 export function priceOrder(brand: string, lines: Line[], menuRows: MenuRow[], now: Date = new Date(), settings: Settings = DEFAULT_SETTINGS[brand], coupon: Coupon | null = null) {
@@ -52,19 +52,21 @@ export function priceOrder(brand: string, lines: Line[], menuRows: MenuRow[], no
   const pct = Number(settings.hh_pct) || 50;
   const tag = ' (Happy Hour -' + pct + '%)';
   let total = 0; let totalQty = 0;
+  const XO = xFor(brand);
   const items = lines.map((l) => {
     const item = byId.get(String(l.id));
     if (!item || !(item.price > 0)) throw new Error('An item in your cart is no longer available');
+    if (item.outlets && !item.outlets.includes(brand)) throw new Error('An item in your cart is no longer available');
     if ((item.hidden_outlets || []).includes(brand)) throw new Error(item.name + ' is sold out right now');
     const qty = Number(l.qty);
     if (!Number.isInteger(qty) || qty < 1 || qty > 20) throw new Error('Invalid quantity');
     totalQty += qty; if (totalQty > 60) throw new Error('Too many items in one order');
-    const groupKeys: string[] = (X.itemGroups[item.id] || []).filter((k: string) => X.groups[k]);
+    const groupKeys: string[] = (XO.itemGroups[item.id] || []).filter((k: string) => XO.groups[k]);
     const chosen = Array.isArray(l.mods) ? l.mods.map(String) : [];
     if (new Set(chosen).size !== chosen.length) throw new Error('Invalid options');
     const modLabels: string[] = []; let extra = 0; const used = new Set<string>();
     for (const key of groupKeys) {
-      const g = X.groups[key];
+      const g = XO.groups[key];
       const picks = g.options.filter((o: any) => chosen.includes(o.id));
       if (g.type !== 'multi' && picks.length > 1) throw new Error('Please choose only one option for ' + g.title);
       if (g.required && picks.length === 0) throw new Error('Please choose: ' + g.title.replace(/^Choose your /, ''));

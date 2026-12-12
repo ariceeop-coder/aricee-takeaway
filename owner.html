@@ -316,7 +316,7 @@ function viewMenu() {
     <p class="soft small" style="margin-top:0;">Prices are the Electronic City prices. Harlur prices are always ₹${HARLUR_ADD} higher and update automatically. “Sold out” hides the item for ordering at that outlet only. Dal/gravy/extras choices are set in the code, so ask me to change those.</p>
     ${cats.map(c => `<div class="cat-h">${esc(c)}</div><div class="card" style="padding:6px 10px;"><div class="tablewrap"><table>
       <tr><th>Item</th><th class="n">Aricee</th><th class="n">Harlur</th><th>Sold out at</th><th></th></tr>
-      ${items.filter(m => m.category === c).map(m => { const h = m.hidden_outlets || []; return `<tr><td>${esc(m.name)}</td><td class="n">${rs(m.price)}</td><td class="n">${rs(Number(m.price) + HARLUR_ADD)}</td>
+      ${items.filter(m => m.category === c).map(m => { const h = m.hidden_outlets || []; return `<tr><td>${esc(m.name)}${m.outlets ? ` <span class="muted" style="font-size:11px">(${m.outlets.length === 1 && m.outlets[0] === 'Harlur' ? 'Harlur only' : m.outlets.length === 1 && m.outlets[0] === 'Aricee' ? 'Electronic City only' : esc(m.outlets.join(', '))})</span>` : ''}</td><td class="n">${rs(m.price)}</td><td class="n">${rs(Number(m.price) + HARLUR_ADD)}</td>
         <td>${OUTLETS.map(o => `<label class="sw"><input type="checkbox" data-hide="${esc(m.id)}|${o}" ${h.includes(o) ? 'checked' : ''}> ${o === 'Aricee' ? 'EC' : 'Harlur'}</label>`).join(' &nbsp; ')}</td>
         <td><button class="btn ghost small" data-edit="${esc(m.id)}">Edit</button></td></tr>`; }).join('')}</table></div></div>`).join('') || '<div class="soft">No items.</div>'}`;
 }
