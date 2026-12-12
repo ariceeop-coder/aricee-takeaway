@@ -47,6 +47,6 @@ Menu-card redesign reference; go-ahead for custom-domain move (then: Pages custo
 - Only Harlur changed. Ecity menu, prices, options and photos are untouched.
 - DB: `menu_items.outlets text[]` (NULL = all outlets). Removed at Harlur only: n9 n12 n15 n18 n25 n26 (Super Light bowls) and m102 (Thums Up). Harlur-only new items h1-h14 (prices stored without the +10).
 - Harlur's own customisation groups live in `menu-extras.js` under `outletOverrides.Harlur` (groups, itemGroups, info): Sides, Salad choice, Gravy incl. Spinach/Garlic Dal, Salad packing, Rice for wraps. Customer page and both staff pages merge them by outlet; they also hide items whose `outlets` excludes the outlet.
-- Server: `_shared/extras.ts` has `xFor(brand)`; `pricing.ts` validates with it and rejects items not sold at that outlet. create-order is deployed at v22 using a compacted, behaviour-identical extras.ts (the repo copy is the generated verbose one; regenerate with tools/build_extras_ts.js).
+- Server: `_shared/extras.ts` has `xFor(brand)`; `pricing.ts` validates with it and rejects items not sold at that outlet. create-order v23 and check-coupon v3 are deployed from the generated extras.ts (regenerate with tools/build_extras_ts.js).
 - Choices Sides, Salad, Gravy and Rice are required single choices; Sundal/Chutney/Extras unchanged. Duet Bowls, Fresh Salads, Lite Bites and drinks have no options (as before).
 - New-item prices are my suggestions; the owner can change them in the owner Menu tab. New items have no photo yet.

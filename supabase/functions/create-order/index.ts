@@ -1,6 +1,6 @@
 import { CORS, withCors, json, razorpay } from '../_shared/net.ts';
 import { isOpen, priceOrder, OUTLETS, DEFAULT_SETTINGS } from '../_shared/pricing.ts';
-import { loadCoupon } from '../_shared/coupons.ts';
+import { loadCoupon, throttleCouponTries } from '../_shared/coupons.ts';
 import { admin } from '../_shared/db.ts';
 
 Deno.serve(withCors(async (req) => {
@@ -38,6 +38,7 @@ Deno.serve(withCors(async (req) => {
     if ((count ?? 0) > 80) return json({ error: 'Too many requests right now, please try again in a minute.' }, 429);
 
     const { data: st } = await db.from('outlet_settings').select('*').eq('brand', brand).maybeSingle();
+    if (String(body.coupon || '').trim()) await throttleCouponTries(db, req);
     const coupon = await loadCoupon(db, String(body.coupon || ''), phone);
     const { data: menu, error: me } = await db.from('menu_items').select('id, category, name, price, brand, hidden_outlets, outlets');
     if (me) throw new Error('Menu unavailable');

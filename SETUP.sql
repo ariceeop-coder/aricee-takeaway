@@ -124,3 +124,7 @@ alter table outlet_settings add column if not exists gst_enabled boolean not nul
 --   dropped policies: staff_attendance "allow insert" (anon, INSERT, check true), staff_attendance "allow read" (anon, SELECT, true), attendance "Enable read access for all users" (SELECT, true)
 --   revoked all privileges on view staff_daily_breaks and on staff_attendance from anon. Data is untouched.
 -- To switch it back on later, re-add logged-in-only policies (do not restore the public ones).
+
+-- Coupon guessing limit (Dec 2026): server-only table coupon_attempts(ip, created_at); check-coupon and create-order allow 10 coupon tries / 10 min per network address.
+-- create table if not exists public.coupon_attempts (id bigint generated always as identity primary key, ip text not null, created_at timestamptz not null default now());
+-- alter table public.coupon_attempts enable row level security;  revoke all on public.coupon_attempts from anon, authenticated;

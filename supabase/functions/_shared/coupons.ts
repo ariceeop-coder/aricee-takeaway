@@ -17,3 +17,14 @@ export async function loadCoupon(db: any, rawCode: string, phone: string | null)
   }
   return c as Coupon;
 }
+
+// Stops people guessing promo codes: at most 10 coupon tries per network address in 10 minutes (table coupon_attempts, server-only).
+export async function throttleCouponTries(db: any, req: Request): Promise<void> {
+  const xff = (req.headers.get('x-forwarded-for') || '').split(',').map((x) => x.trim()).filter(Boolean);
+  const ip = (req.headers.get('cf-connecting-ip') || xff[xff.length - 1] || 'unknown').slice(0, 64);
+  const since = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+  const { count } = await db.from('coupon_attempts').select('id', { count: 'exact', head: true }).eq('ip', ip).gte('created_at', since);
+  if ((count ?? 0) >= 10) throw new Error('Too many coupon tries. Please wait a few minutes.');
+  await db.from('coupon_attempts').insert({ ip });
+  if (Math.random() < 0.02) await db.from('coupon_attempts').delete().lt('created_at', new Date(Date.now() - 86400000).toISOString());
+}

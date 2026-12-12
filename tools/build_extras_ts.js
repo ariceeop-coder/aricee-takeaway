@@ -24,7 +24,19 @@ for (const [groups, ranges] of SETS) {
   }
 }
 export const X: any = { ...RAW, itemGroups };
-const OV: any = ${JSON.stringify(Object.fromEntries(Object.entries(X.outletOverrides || {}).map(([b, o]) => [b, { groups: o.groups, itemGroups: o.itemGroups }])))};
+const OVR: any = ${JSON.stringify(Object.fromEntries(Object.entries(X.outletOverrides || {}).map(([b, o]) => {
+  const st = {}; Object.entries(o.itemGroups).forEach(([id, g]) => { (st[g.join(',')] = st[g.join(',')] || []).push(id); });
+  return [b, { groups: o.groups, sets: Object.entries(st).map(([g, ids]) => [g.split(','), compress(ids)]) }];
+})))};
+const OV: any = {};
+for (const [b, o] of Object.entries(OVR) as any) {
+  const ig: Record<string, string[]> = {};
+  for (const [groups, ranges] of o.sets) for (const part of ranges.split(' ')) {
+    const [a, c] = part.split('-'); const p = a[0]; const from = Number(a.slice(1)); const to = c ? Number(c.slice(1)) : from;
+    for (let n = from; n <= to; n++) ig[p + n] = groups;
+  }
+  OV[b] = { groups: o.groups, itemGroups: ig };
+}
 // Menu data as seen by one outlet (Harlur has its own customisation groups)
 export function xFor(brand: string): any {
   const o = OV[brand]; if (!o) return X;
