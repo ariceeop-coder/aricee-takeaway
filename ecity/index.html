@@ -174,7 +174,18 @@ const HH_CATEGORIES = ['Lite Bites', 'Indus Wraps'];
 let OFFER = { happy_hour_enabled: true, hh_start: 16, hh_end: 19, hh_pct: 50, gst_enabled: false, gst_pct: 5 };   // replaced by the owner's settings (table outlet_settings) when the page loads
 const COUPON_ON = true;
 function happyHourOn() { if (!OFFER.happy_hour_enabled) return false; const h = istNow().getHours(); return h >= OFFER.hh_start && h < OFFER.hh_end; }
-function infoOf(item) { const x = X.info[item.id] || {}; return { d: item.desc || x.d, i: item.photo || x.i, f: item.food || x.f }; }
+/* New menu photos (Harlur only). Keys are base-protein; add a key here once its photo exists in images/menu/. */
+const MENU_PHOTOS = { 'foxtail-egg':1, 'foxtail-ghee':1, 'foxtail-mushroom':1, 'foxtail-natti':1, 'foxtail-paneer':1, 'foxtail-potato':1, 'foxtail-soya':1, 'foxtail-tikka':1, 'frb-egg':1, 'frb-ghee':1, 'frb-mushroom':1, 'frb-natti':1, 'frb-paneer':1, 'frb-potato':1, 'frb-soya':1, 'frb-tikka':1, 'quinoa-egg':1, 'quinoa-ghee':1, 'quinoa-mushroom':1, 'quinoa-natti':1, 'quinoa-paneer':1, 'quinoa-potato':1, 'quinoa-soya':1, 'quinoa-tikka':1, 'rice-egg':1, 'rice-ghee':1, 'rice-mushroom':1, 'rice-natti':1, 'rice-paneer':1, 'rice-potato':1, 'rice-soya':1, 'rice-tikka':1 };
+function menuPhoto(item) {
+  if (OUTLET !== 'Harlur') return '';
+  const n = (item.name || '').toLowerCase(), c = (item.category || '').toLowerCase();
+  if (/salad|combo|duet|wrap/.test(c) || /salad| and rice bowl|\+/.test(n)) return '';
+  const base = /foxtail kanji bowl/.test(n) ? 'foxtail' : /fermented rice kanji bowl/.test(n) ? 'frb' : /quinoa bowl/.test(n) ? 'quinoa' : /rice bowl/.test(n) ? 'rice' : '';
+  const prot = /potato pops/.test(n) ? 'potato' : /soya/.test(n) ? 'soya' : /paneer pepper/.test(n) ? 'paneer' : /egg masala/.test(n) ? 'egg' : /tikka/.test(n) ? 'tikka' : /ghee roast/.test(n) ? 'ghee' : /naati chilli|natti chilli/.test(n) ? 'natti' : /mushroom/.test(n) ? 'mushroom' : '';
+  const key = base + '-' + prot;
+  return base && prot && MENU_PHOTOS[key] ? '../images/menu/' + key + '.jpg' : '';
+}
+function infoOf(item) { const x = X.info[item.id] || {}; return { d: item.desc || x.d, i: menuPhoto(item) || item.photo || x.i, f: item.food || x.f }; }
 function unitBase(item) {
   return (happyHourOn() && HH_CATEGORIES.includes(item.category)) ? Math.round(item.price * (100 - OFFER.hh_pct)) / 100 : item.price;
 }
