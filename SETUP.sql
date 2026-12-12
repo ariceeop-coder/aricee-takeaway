@@ -119,3 +119,8 @@ alter table outlet_settings add column if not exists gst_enabled boolean not nul
 -- Different from hidden_outlets, which means 'sold out right now'.
 -- alter table public.menu_items add column if not exists outlets text[];
 -- Harlur-only items: h1-h14 (Mushroom Pepper bowls, Chicken/Paneer Papdi, lassis, lemonade). Removed from Harlur: n9 n12 n15 n18 n25 n26 m102.
+
+-- Staff attendance DISABLED (Dec 2026) until the attendance app gets a login. Public access removed:
+--   dropped policies: staff_attendance "allow insert" (anon, INSERT, check true), staff_attendance "allow read" (anon, SELECT, true), attendance "Enable read access for all users" (SELECT, true)
+--   revoked all privileges on view staff_daily_breaks and on staff_attendance from anon. Data is untouched.
+-- To switch it back on later, re-add logged-in-only policies (do not restore the public ones).
