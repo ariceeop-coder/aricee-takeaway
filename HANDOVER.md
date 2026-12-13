@@ -1,5 +1,7 @@
 # HANDOVER – Aricee takeaway system (read this first in a new session)
 
+> Open to-do list: see TODO.md (order bar on menu page, Swiggy-style menu pop-up, Google review link, on-hold items).
+
 ## What this is
 Free takeaway ordering + billing for **Aricee – The Indian Kitchen** (Electronic City Ph1, brand `Aricee`) and **Harlur** outlet (brand `Harlur`, menu = Aricee price +₹10).
 Repo `ariceeop-coder/aricee-takeaway` (branch main, GitHub Pages). Supabase project id `dgaurjpzgwyhwilhjowq`. Owner login: owner@aricee.com (abhimonsaji@gmail.com was demoted to staff/Aricee on 2026-11-30).
