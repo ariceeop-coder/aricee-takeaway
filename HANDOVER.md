@@ -56,3 +56,4 @@ Menu-card redesign reference; go-ahead for custom-domain move (then: Pages custo
 - Harlur: Sides, Salad and Gravy are now "choose up to 2" (type multi + max 2, at least 1 required). Choosing a 3rd drops the oldest pick. Server enforces max.
 - Customisation order: Extras is always shown last (customer pages and staff billing, both outlets).
 - ON HOLD (owner asked to be reminded): nightly backup to a private GitHub repo.
+- Pages load menu-extras.js?v=<hash>; run tools/stamp_version.py after editing menu-extras.js (stops browsers keeping an old copy). Deployed create-order lists salad packing before gravy in kitchen-ticket text only; redeploy from repo extras.ts to match (no pricing difference).
