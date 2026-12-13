@@ -1356,7 +1356,7 @@ function nextOrderNo() {
 
 
 /* ---------- item customisation (chutney, sundal, dal, gravy, extras, salads) ---------- */
-function groupsFor(item) { return (X.itemGroups[item.id] || []).map(k => ({ key: k, ...X.groups[k] })).filter(g => g.options); }
+function groupsFor(item) { return (X.itemGroups[item.id] || []).map(k => ({ key: k, ...X.groups[k] })).filter(g => g.options).sort((a, b) => (a.key === 'extras') - (b.key === 'extras')); }   // Extras always last
 function modStr(m) { return m.raw || (m.g + ': ' + m.n + (m.p ? ' (+' + m.p + ')' : '')); }
 function lineKeyOf(c) { return c.key || c.itemId; }
 const cz = { item: null, sel: {}, qty: 1, error: '' };
@@ -1387,7 +1387,7 @@ function drawCustomize() {
         ${groups.map(g => `
           <div class="cz-group" data-g="${g.key}">
             <h4>${escapeHtml(g.title)}</h4>
-            <div class="cz-hint">${g.required ? '<b>Required</b> · ' : 'Optional · '}${g.type === 'multi' ? 'Select any' : 'Select 1'}</div>
+            <div class="cz-hint">${g.required ? '<b>Required</b> · ' : 'Optional · '}${g.type === 'multi' ? (g.max ? 'Select up to ' + g.max : 'Select any') : 'Select 1'}</div>
             ${g.options.map(o => `
               <label class="cz-opt"><input type="${g.type === 'multi' ? 'checkbox' : 'radio'}" name="cz-${g.key}" value="${escapeHtml(o.id)}" ${(cz.sel[g.key] || []).includes(o.id) ? 'checked' : ''}>
               <span>${escapeHtml(o.name)}</span><span class="p">${o.price ? '+Rs.' + o.price : ''}</span></label>`).join('')}
@@ -1407,7 +1407,9 @@ function drawCustomize() {
   root.querySelectorAll('.cz-group input').forEach(inp => inp.onchange = () => {
     const key = inp.closest('.cz-group').dataset.g;
     if (X.groups[key].type === 'multi') {
-      const cur = new Set(cz.sel[key] || []); inp.checked ? cur.add(inp.value) : cur.delete(inp.value); cz.sel[key] = [...cur];
+      const cur = new Set(cz.sel[key] || []); inp.checked ? cur.add(inp.value) : cur.delete(inp.value);
+      const mx = X.groups[key].max; if (mx) while (cur.size > mx) { const first = [...cur].find(v => v !== inp.value); cur.delete(first); }
+      cz.sel[key] = [...cur];
     } else cz.sel[key] = [inp.value];
     cz.error = ''; drawCustomize();
   });

@@ -61,7 +61,7 @@ export function priceOrder(brand: string, lines: Line[], menuRows: MenuRow[], no
     const qty = Number(l.qty);
     if (!Number.isInteger(qty) || qty < 1 || qty > 20) throw new Error('Invalid quantity');
     totalQty += qty; if (totalQty > 60) throw new Error('Too many items in one order');
-    const groupKeys: string[] = (XO.itemGroups[item.id] || []).filter((k: string) => XO.groups[k]);
+    const groupKeys: string[] = (XO.itemGroups[item.id] || []).filter((k: string) => XO.groups[k]).sort((a: string, b: string) => Number(a === 'extras') - Number(b === 'extras'));
     const chosen = Array.isArray(l.mods) ? l.mods.map(String) : [];
     if (new Set(chosen).size !== chosen.length) throw new Error('Invalid options');
     const modLabels: string[] = []; let extra = 0; const used = new Set<string>();
@@ -69,6 +69,7 @@ export function priceOrder(brand: string, lines: Line[], menuRows: MenuRow[], no
       const g = XO.groups[key];
       const picks = g.options.filter((o: any) => chosen.includes(o.id));
       if (g.type !== 'multi' && picks.length > 1) throw new Error('Please choose only one option for ' + g.title);
+      if (g.max && picks.length > g.max) throw new Error('Please choose at most ' + g.max + ' for ' + g.title.replace(/^Choose your /, ''));
       if (g.required && picks.length === 0) throw new Error('Please choose: ' + g.title.replace(/^Choose your /, ''));
       for (const o of picks) {
         used.add(o.id);

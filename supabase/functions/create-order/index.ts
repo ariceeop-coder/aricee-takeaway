@@ -14,7 +14,7 @@ Deno.serve(withCors(async (req) => {
     if (phone.length === 12 && phone.startsWith('91')) phone = phone.slice(2);
     if (phone.length === 11 && phone.startsWith('0')) phone = phone.slice(1);
     if (!/^[6-9][0-9]{9}$/.test(phone)) return json({ error: 'Please enter a valid 10-digit mobile number' }, 400);
-    const brand = String(body.brand || ''); const method = body.method === 'online' ? 'online' : 'counter';
+    const brand = String(body.brand || ''); const method = 'online';   // pay-at-counter orders were removed: every web order is paid online first
     if (!(brand in OUTLETS)) return json({ error: 'Unknown outlet' }, 400);
     if (!isOpen()) return json({ error: 'We are closed right now. Orders open daily from 11 AM to 11 PM.' }, 403);
 

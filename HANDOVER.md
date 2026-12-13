@@ -50,3 +50,9 @@ Menu-card redesign reference; go-ahead for custom-domain move (then: Pages custo
 - Server: `_shared/extras.ts` has `xFor(brand)`; `pricing.ts` validates with it and rejects items not sold at that outlet. create-order v23 and check-coupon v3 are deployed from the generated extras.ts (regenerate with tools/build_extras_ts.js).
 - Choices Sides, Salad, Gravy and Rice are required single choices; Sundal/Chutney/Extras unchanged. Duet Bowls, Fresh Salads, Lite Bites and drinks have no options (as before).
 - New-item prices are my suggestions; the owner can change them in the owner Menu tab. New items have no photo yet.
+
+## Dec 13 changes
+- Pay at counter removed from the web ordering pages (both outlets); create-order (v24) forces online payment. Button reads "Pay now". Staff counter billing is unaffected.
+- Harlur: Sides, Salad and Gravy are now "choose up to 2" (type multi + max 2, at least 1 required). Choosing a 3rd drops the oldest pick. Server enforces max.
+- Customisation order: Extras is always shown last (customer pages and staff billing, both outlets).
+- ON HOLD (owner asked to be reminded): nightly backup to a private GitHub repo.
