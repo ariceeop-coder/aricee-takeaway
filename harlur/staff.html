@@ -1316,6 +1316,7 @@ const state = {
   authLoading: true,
   authError: '',
   onlineOrders: [],
+  kitchenOrders: [],
   onlineOrderEdits: {},
   knownOrderIds: null,
   currentSupabaseOrderId: null,
@@ -1898,7 +1899,20 @@ function renderTab() {
   if (state.tab === 'settings') return renderSettings();
 }
 
-function renderOnlineOrders() {
+function renderOnlineOrders() { return renderPendingBlock() + renderKitchenBlock(); }
+function renderKitchenBlock() {
+  const list = state.kitchenOrders || [];
+  return `<h1 class="pagetitle" style="margin-top:24px;">In the kitchen</h1>` + (list.length === 0 ? `<div class="empty-state">No orders being prepared.</div>` : list.map(o => {
+    const n = (o.items || []).reduce((s, it) => s + it.qty, 0);
+    const ready = o.status === 'ready';
+    return `<div class="order-hist-item">
+      <div class="oh-top"><span>#${o.order_no} · ${escapeHtml(o.customer_name || '')}</span><span style="font-weight:700;color:${ready ? '#15803d' : '#b45309'};">${ready ? 'READY' : 'Preparing'}</span></div>
+      <div class="oh-meta">${new Date(o.created_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })} · ${n} item${n === 1 ? '' : 's'} · ${(o.items || []).map(it => it.qty + '× ' + escapeHtml(it.name)).join(', ')}</div>
+      <div style="display:flex;gap:8px;margin-top:8px;">${ready ? `<button class="btn-secondary" data-handed="${o.id}">Handed over</button>` : `<button class="btn-primary" data-ready="${o.id}">✅ Mark ready &amp; notify</button>`}</div>
+    </div>`;
+  }).join(''));
+}
+function renderPendingBlock() {
   if (state.onlineOrders.length === 0) {
     return `<h1 class="pagetitle">Online Orders</h1><div class="empty-state">No new online orders right now.</div>`;
   }
@@ -2238,6 +2252,8 @@ function attachHandlers() {
   document.querySelectorAll('[data-cancel-online]').forEach(el => {
     el.onclick = () => cancelOnlineOrder(el.dataset.cancelOnline);
   });
+  document.querySelectorAll('[data-ready]').forEach(el => { el.onclick = () => markOrderReady(el.dataset.ready); });
+  document.querySelectorAll('[data-handed]').forEach(el => { el.onclick = () => markOrderHanded(el.dataset.handed); });
   document.querySelectorAll('[data-accept]').forEach(el => {
     el.onclick = () => {
       const order = state.onlineOrders.find(o => o.id === el.dataset.accept);
@@ -2504,6 +2520,11 @@ async function refreshOnlineOrders() {
     state.knownOrderIds = new Set(fresh.map(o => o.id));
   }
   state.onlineOrders = fresh;
+  try {
+    const since = new Date(Date.now() - 12 * 3600 * 1000).toISOString();
+    const { data: k } = await supa.from('orders').select('*').in('status', ['accepted', 'ready']).eq('brand', OUTLET_BRAND).gte('created_at', since).order('created_at', { ascending: true });
+    state.kitchenOrders = k || [];
+  } catch (_) {}
   render();
 }
 async function acceptOnlineOrder(order) {
@@ -2536,6 +2557,17 @@ function changeOnlineItemQty(orderId, idx, delta) {
   const filtered = items.filter(it => it.qty > 0);
   state.onlineOrderEdits[orderId] = filtered;
   render();
+}
+
+async function markOrderReady(id) {
+  const { error } = await supa.from('orders').update({ status: 'ready' }).eq('id', id);
+  if (error) { alert('Could not mark ready. Please try again.'); return; }
+  try { await supa.functions.invoke('notify-order', { body: { order_id: id } }); } catch (_) {}   // customer's phone alert; the order page also updates by itself
+  refreshOnlineOrders();
+}
+async function markOrderHanded(id) {
+  await supa.from('orders').update({ status: 'billed' }).eq('id', id);
+  refreshOnlineOrders();
 }
 
 async function cancelOnlineOrder(orderId) {

@@ -57,3 +57,9 @@ Menu-card redesign reference; go-ahead for custom-domain move (then: Pages custo
 - Customisation order: Extras is always shown last (customer pages and staff billing, both outlets).
 - ON HOLD (owner asked to be reminded): nightly backup to a private GitHub repo.
 - Pages load menu-extras.js?v=<hash>; run tools/stamp_version.py after editing menu-extras.js (stops browsers keeping an old copy). Deployed create-order lists salad packing before gravy in kitchen-ticket text only; redeploy from repo extras.ts to match (no pricing difference).
+
+## Order tracker + "ready" notifications (Dec 13)
+- Order flow: pending (paid, waiting) -> accepted (staff pressed Accept & Print Bill) -> ready (staff pressed "Mark ready & notify" in the new "In the kitchen" list on the Online tab) -> billed (Handed over). Customer pages show a 3-step progress card, estimated wait (owner sets minutes per outlet in Offers tab: outlet_settings.est_wait_min) and the order stays visible if the page is reopened (localStorage, 12h).
+- Push: /sw.js (service worker, root), ecity|harlur/manifest.json, icons/. Edge functions save-push (customer saves permission for one order; also returns public key) and notify-order (staff only, sends push). Tables push_subs and push_config (server-only; VAPID keys are generated inside the database by the function the first time, never in code). 
+- iPhone: push works only for iOS 16.4+ when the page was added to the Home Screen and the order is placed from that icon (the home-screen app has separate storage from Safari). The page shows instructions for iPhone Safari users.
+- Not yet tested against real phones/push services (sandbox cannot reach them): test on an Android phone and an iPhone.

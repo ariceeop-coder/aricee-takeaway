@@ -4,6 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Order Takeaway · __OUTLET_NAME__</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="../icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Aricee">
+<meta name="theme-color" content="#1ba672">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -129,6 +134,17 @@
   .confirm .ordno { font-size: 38px; font-weight: 800; color: var(--accent-dark); margin: 6px 0 10px; }
   .status { display: inline-flex; align-items: center; gap: 8px; background: #F4F4F5; padding: 10px 16px; border-radius: 999px; font-size: 13.5px; font-weight: 700; color: var(--text-soft); }
   .status.accepted { background: #E6F6EF; color: var(--good); }
+  .track { margin: 14px auto 4px; max-width: 360px; text-align: left; }
+  .track .bars { display: flex; gap: 6px; }
+  .track .bars i { flex: 1; height: 5px; border-radius: 4px; background: #E4E4E7; }
+  .track .bars i.on { background: var(--good); }
+  .track .bars i.cur { background: #E0A92E; }
+  .track .lbl { display: flex; gap: 6px; margin-top: 6px; font-size: 11.5px; color: var(--text-soft); }
+  .track .lbl span { flex: 1; } .track .lbl span.on { color: var(--text); font-weight: 800; }
+  .track .est { margin-top: 10px; text-align: center; font-size: 13px; font-weight: 700; color: var(--text); }
+  .notebox { margin: 16px auto 0; max-width: 360px; background: #FFF8E6; border: 1px solid #F1DFA6; border-radius: 12px; padding: 12px 14px; font-size: 13px; text-align: left; line-height: 1.45; }
+  .notebox button { margin-top: 8px; width: 100%; background: var(--good); color: #fff; border: none; border-radius: 10px; padding: 11px; font-weight: 800; font-size: 14px; }
+  .notebox.ok { background: #E6F6EF; border-color: #BFE6D3; }
   .status.cancelled { background: #FDEBEC; color: var(--bad); }
   .summary { text-align: left; margin: 22px auto 0; max-width: 420px; border: 1px solid var(--line); border-radius: 14px; padding: 6px 16px; }
   .summary .cl:last-child { border-bottom: none; }
@@ -174,7 +190,7 @@ function istNow() { return new Date(new Date().toLocaleString('en-US', { timeZon
 function isOpen() { const h = istNow().getHours(); return h >= X.hours.open && h < X.hours.close; }
 function fmtHour(h) { const s = h >= 12 ? 'PM' : 'AM'; return ((h + 11) % 12 + 1) + ' ' + s; }
 const HH_CATEGORIES = ['Lite Bites', 'Indus Wraps'];
-let OFFER = { happy_hour_enabled: __HH__, hh_start: 16, hh_end: 19, hh_pct: 50, gst_enabled: false, gst_pct: 5 };   // replaced by the owner's settings (table outlet_settings) when the page loads
+let OFFER = { happy_hour_enabled: __HH__, hh_start: 16, hh_end: 19, hh_pct: 50, gst_enabled: false, gst_pct: 5, est_wait_min: 15 };   // replaced by the owner's settings (table outlet_settings) when the page loads
 const COUPON_ON = true;
 function happyHourOn() { if (!OFFER.happy_hour_enabled) return false; const h = istNow().getHours(); return h >= OFFER.hh_start && h < OFFER.hh_end; }
 /* New menu photos (Harlur only). Keys are base-protein; add a key here once its photo exists in images/menu/. */
@@ -214,7 +230,7 @@ function esc(s) { return String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&
 const $ = id => document.getElementById(id);
 
 async function loadMenu() {
-  try { const { data: st } = await supa.from('outlet_settings').select('*').eq('brand', OUTLET).maybeSingle(); if (st) OFFER = { happy_hour_enabled: !!st.happy_hour_enabled, hh_start: st.hh_start, hh_end: st.hh_end, hh_pct: st.hh_pct, gst_enabled: !!st.gst_enabled, gst_pct: Number(st.gst_pct) || 0 }; } catch (_) {}
+  try { const { data: st } = await supa.from('outlet_settings').select('*').eq('brand', OUTLET).maybeSingle(); if (st) OFFER = { happy_hour_enabled: !!st.happy_hour_enabled, hh_start: st.hh_start, hh_end: st.hh_end, hh_pct: st.hh_pct, gst_enabled: !!st.gst_enabled, gst_pct: Number(st.gst_pct) || 0, est_wait_min: Number(st.est_wait_min) || 15 }; } catch (_) {}
   const { data, error } = await supa.from('menu_items').select('*').order('sort_order', { ascending: true });
   if (error) { $('app').innerHTML = '<div class="loading">Could not load the menu. Please try again in a moment.</div>'; return; }
   let rows = (data || []).filter(m => Number(m.price) > 0 && (m.brand || 'Aricee') === 'Aricee' && onSale(m))
@@ -422,9 +438,11 @@ function orderPayload(method) {
   return { brand: OUTLET, method, name: state.name.trim(), phone: cleanPhone(state.phone), coupon: state.coupon ? state.coupon.code : undefined, items: state.cart.map(c => ({ id: c.itemId, qty: c.qty, mods: c.mods.map(m => m.id) })) };
 }
 function showPlaced(data, paid) {
-  state.placedOrder = { id: data.order_id, order_no: data.order_no || null, status: paid ? 'awaiting_payment' : 'pending', paid: !!paid, lines: state.cart.slice(), total: data.total };
+  state.placedOrder = { id: data.order_id, order_no: data.order_no || null, status: paid ? 'awaiting_payment' : 'pending', paid: !!paid, lines: state.cart.slice(), total: data.total, at: Date.now() };
+  state.push = ''; saveTrack();
   state.cart = []; state.coupon = null; state.couponInput = ''; state.placing = false; closeSheet(); render(); window.scrollTo(0, 0);
   pollOrderStatus(data.order_id);
+  if (PUSH_OK && Notification.permission === 'granted' && !(IS_IOS && !IS_STANDALONE)) enablePush(true);   // already allowed before: no extra tap needed
 }
 async function placeOrder() {
   if (state.cart.length === 0 || state.placing) return;
@@ -468,15 +486,74 @@ function pollOrderStatus(orderId) {
     const r = Array.isArray(data) ? data[0] : data;
     if (error || !r) return;
     const cur = state.placedOrder;
-    if (r.status !== cur.status || (r.order_no && r.order_no !== cur.order_no)) { state.placedOrder = { ...cur, status: r.status, order_no: r.order_no || cur.order_no }; render(); }
+    if (r.status !== cur.status || (r.order_no && r.order_no !== cur.order_no)) { state.placedOrder = { ...cur, status: r.status, order_no: r.order_no || cur.order_no }; if (r.status === 'ready' && cur.status !== 'ready') readyAlert(); if (['billed', 'cancelled', 'expired'].includes(r.status)) clearInterval(iv); saveTrack(); render(); }
   }, 3000);
 }
 function statusLabel(s) {
-  if (s === 'awaiting_payment') return { text: 'Confirming your payment…', cls: '' };
-  if (s === 'cancelled') return { text: 'Order cancelled — please check with the counter', cls: 'cancelled' };
-  if (s === 'accepted') return { text: 'Order accepted — being prepared', cls: 'accepted' };
-  if (s === 'billed') return { text: 'Ready — please collect', cls: 'accepted' };
-  return { text: 'Order received — waiting for confirmation', cls: '' };
+  if (s === 'awaiting_payment') return { text: 'Confirming your payment…', cls: '', step: 0 };
+  if (s === 'cancelled') return { text: 'Order cancelled — please check with the counter', cls: 'cancelled', step: -1 };
+  if (s === 'accepted') return { text: 'Your food is being made', cls: 'accepted', step: 1 };
+  if (s === 'ready') return { text: 'Ready — please collect from the counter', cls: 'accepted', step: 2 };
+  if (s === 'billed') return { text: 'Collected — thank you!', cls: 'accepted', step: 3 };
+  return { text: 'Order received — waiting for the kitchen', cls: '', step: 0 };
+}
+function trackHtml(po) {
+  const st = statusLabel(po.status), step = st.step;
+  if (step < 0) return '';
+  const names = ['Received', 'Being prepared', 'Ready'];
+  const bars = names.map((_, i) => `<i class="${i < step || step >= 3 ? 'on' : i === step ? 'cur' : ''}"></i>`).join('');
+  const lbl = names.map((n, i) => `<span class="${i <= step ? 'on' : ''}">${n}</span>`).join('');
+  const est = (step <= 1 && OFFER.est_wait_min) ? `<div class="est">About ${OFFER.est_wait_min} min estimated wait</div>` : '';
+  const count = po.lines.reduce((n, c) => n + c.qty, 0);
+  return `<div class="track"><div class="bars">${bars}</div><div class="lbl">${lbl}</div>${est}<div class="soft" style="text-align:center;font-size:12px;margin-top:4px;color:var(--text-soft);">${count} item${count === 1 ? '' : 's'} · ${money(po.total)}</div></div>`;
+}
+
+/* ---------- keep the order on screen if the page is closed and reopened ---------- */
+const TRACK_KEY = 'aricee_order_' + OUTLET;
+function saveTrack() { try { const p = state.placedOrder; if (p) localStorage.setItem(TRACK_KEY, JSON.stringify({ id: p.id, order_no: p.order_no, status: p.status, paid: p.paid, lines: p.lines, total: p.total, at: p.at || Date.now() })); } catch (_) {} }
+function clearTrack() { try { localStorage.removeItem(TRACK_KEY); } catch (_) {} }
+function resumeTrack() {
+  try {
+    const t = JSON.parse(localStorage.getItem(TRACK_KEY) || 'null');
+    if (!t || !t.id || Date.now() - (t.at || 0) > 12 * 3600 * 1000 || ['billed', 'cancelled', 'expired'].includes(t.status)) { clearTrack(); return; }
+    state.placedOrder = t; pollOrderStatus(t.id); render();
+  } catch (_) {}
+}
+
+/* ---------- "your order is ready" alerts ---------- */
+const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const IS_STANDALONE = !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches));
+const PUSH_OK = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+state.push = '';   // '', 'on', 'denied', 'error'
+function readyAlert() {
+  try { if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 300]); } catch (_) {}
+  try {
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    [0, 0.3, 0.6].forEach(t => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = 880; g.gain.value = 0.25; o.connect(g); g.connect(ac.destination); o.start(ac.currentTime + t); o.stop(ac.currentTime + t + 0.18); });
+  } catch (_) {}
+  document.title = '✅ Order ready — ' + OUTLET_NAME;
+}
+function b64ToUint8(b) { const p = '='.repeat((4 - b.length % 4) % 4), r = atob((b + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...r].map(c => c.charCodeAt(0))); }
+async function enablePush(silent) {
+  const po = state.placedOrder; if (!po || !PUSH_OK) return;
+  try {
+    const reg = await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready;
+    const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+    if (perm !== 'granted') { state.push = 'denied'; render(); return; }
+    const { key } = await fnCall('save-push', { action: 'key' });
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToUint8(key) });
+    await fnCall('save-push', { order_id: po.id, subscription: sub.toJSON() });
+    state.push = 'on'; render();
+  } catch (e) { if (!silent) state.push = 'error'; render(); }
+}
+function pushBoxHtml(po) {
+  if (po.status === 'ready' || po.status === 'billed' || po.status === 'cancelled') return '';
+  if (state.push === 'on') return '<div class="notebox ok">🔔 We will send you a notification as soon as your order is ready.</div>';
+  if (IS_IOS && !IS_STANDALONE) return '<div class="notebox"><b>Want an alert on your iPhone?</b><br>Tap the Share button, choose <b>Add to Home Screen</b>, then open Aricee from your home screen and place your order there. Keep this page open to watch your order meanwhile.</div>';
+  if (!PUSH_OK) return '';
+  if (state.push === 'denied' || Notification.permission === 'denied') return '<div class="notebox">Notifications are blocked for this site. Allow them in your browser settings to get a ready alert, or just keep this page open.</div>';
+  return `<div class="notebox"><b>Get notified when it is ready</b><br>We will send one notification when your order is ready to collect.<button id="notify-btn">🔔 Notify me</button>${state.push === 'error' ? '<div style="color:var(--bad);margin-top:6px;">Could not turn on notifications. Please try again.</div>' : ''}</div>`;
 }
 
 /* ---------- main render ---------- */
@@ -489,13 +566,16 @@ function render() {
         <div class="tick">✓</div><h2>${state.placedOrder.paid ? 'Payment received!' : 'Order placed!'}</h2>
         <div class="ordno">${state.placedOrder.order_no ? '#' + state.placedOrder.order_no : '…'}</div>
         <div class="status ${st.cls}">${st.text}</div>
+        ${trackHtml(state.placedOrder)}
+        ${pushBoxHtml(state.placedOrder)}
         <div class="summary">
           ${state.placedOrder.lines.map(c => `<div class="cl"><div style="flex:1"><div class="n">${c.qty} × ${esc(c.name)}</div>${c.mods.length ? `<div class="m">${esc(modsLabel(c.mods))}</div>` : ''}</div><div class="tp">${money(c.price * c.qty)}</div></div>`).join('')}
           <div class="bill"><div class="row t"><span>Total</span><span>${money(state.placedOrder.total)}</span></div></div>
         </div>
         <button class="secondary" id="again">Order something else</button>
       </div>`;
-    $('again').onclick = () => { state.placedOrder = null; render(); };
+    $('again').onclick = () => { state.placedOrder = null; clearTrack(); document.title = OUTLET_NAME; render(); };
+    if ($('notify-btn')) $('notify-btn').onclick = () => enablePush(false);
     return;
   }
   const open = isOpen();
@@ -578,7 +658,7 @@ window.addEventListener('scroll', () => {
 // open/closed status and happy hour change with the clock
 setInterval(() => { if (!state.sheet && !state.placedOrder && document.activeElement !== $('search')) render(); }, 60000);
 
-loadMenu();
+loadMenu(); resumeTrack();
 </script>
 </body>
 </html>
