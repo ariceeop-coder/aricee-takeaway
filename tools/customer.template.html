@@ -187,10 +187,12 @@ const onSale = d => !d.outlets || d.outlets.includes(OUTLET);
 
 /* ---------- opening hours (India time) & happy hour ---------- */
 function istNow() { return new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' })); }
-function isOpen() { const h = istNow().getHours(); return h >= X.hours.open && h < X.hours.close; }
+function istDateStr() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()); }
+function closedToday() { return !!OFFER.closed_date && OFFER.closed_date === istDateStr(); }   // owner's "Closed today" switch
+function isOpen() { if (closedToday()) return false; const h = istNow().getHours(); return h >= X.hours.open && h < X.hours.close; }
 function fmtHour(h) { const s = h >= 12 ? 'PM' : 'AM'; return ((h + 11) % 12 + 1) + ' ' + s; }
 const HH_CATEGORIES = ['Lite Bites', 'Indus Wraps'];
-let OFFER = { happy_hour_enabled: __HH__, hh_start: 16, hh_end: 19, hh_pct: 50, gst_enabled: false, gst_pct: 5, est_wait_min: 15 };   // replaced by the owner's settings (table outlet_settings) when the page loads
+let OFFER = { happy_hour_enabled: __HH__, hh_start: 16, hh_end: 19, hh_pct: 50, gst_enabled: false, gst_pct: 5, est_wait_min: 15, closed_date: null };   // replaced by the owner's settings (table outlet_settings) when the page loads
 const COUPON_ON = true;
 function happyHourOn() { if (!OFFER.happy_hour_enabled) return false; const h = istNow().getHours(); return h >= OFFER.hh_start && h < OFFER.hh_end; }
 /* New menu photos (Harlur only). Keys are base-protein; add a key here once its photo exists in images/menu/. */
@@ -230,7 +232,7 @@ function esc(s) { return String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&
 const $ = id => document.getElementById(id);
 
 async function loadMenu() {
-  try { const { data: st } = await supa.from('outlet_settings').select('*').eq('brand', OUTLET).maybeSingle(); if (st) OFFER = { happy_hour_enabled: !!st.happy_hour_enabled, hh_start: st.hh_start, hh_end: st.hh_end, hh_pct: st.hh_pct, gst_enabled: !!st.gst_enabled, gst_pct: Number(st.gst_pct) || 0, est_wait_min: Number(st.est_wait_min) || 15 }; } catch (_) {}
+  try { const { data: st } = await supa.from('outlet_settings').select('*').eq('brand', OUTLET).maybeSingle(); if (st) OFFER = { happy_hour_enabled: !!st.happy_hour_enabled, hh_start: st.hh_start, hh_end: st.hh_end, hh_pct: st.hh_pct, gst_enabled: !!st.gst_enabled, gst_pct: Number(st.gst_pct) || 0, est_wait_min: Number(st.est_wait_min) || 15, closed_date: st.closed_date || null }; } catch (_) {}
   const { data, error } = await supa.from('menu_items').select('*').order('sort_order', { ascending: true });
   if (error) { $('app').innerHTML = '<div class="loading">Could not load the menu. Please try again in a moment.</div>'; return; }
   let rows = (data || []).filter(m => Number(m.price) > 0 && (m.brand || 'Aricee') === 'Aricee' && onSale(m))
@@ -446,7 +448,7 @@ function showPlaced(data, paid) {
 }
 async function placeOrder() {
   if (state.cart.length === 0 || state.placing) return;
-  if (!isOpen()) { alert('We are closed right now. Orders open at ' + fmtHour(X.hours.open) + '.'); return; }
+  if (!isOpen()) { alert(closedToday() ? 'We are closed today. Ordering opens again tomorrow.' : 'We are closed right now. Orders open at ' + fmtHour(X.hours.open) + '.'); return; }
   if (!PAY_ONLINE) { state.payError = 'Online payment is not available right now. Please try again later.'; openCart(); return; }
   const method = 'online';
   if (state.name.trim().length < 2) { state.payError = 'Please enter your name'; openCart(); return; }
@@ -590,9 +592,9 @@ function render() {
       <img class="brandlogo" src="../logo.png" alt="Aricee" width="794" height="165">
       <h1>${esc(OUTLET_NAME)}</h1>
       <div class="sub">${esc(OUTLET_PLACE)} · Takeaway</div>
-      <span class="hours ${open ? 'open' : 'closed'}"><span class="dot"></span>${open ? 'Open now · ' + fmtHour(X.hours.open) + ' – ' + fmtHour(X.hours.close) : 'Closed · opens at ' + fmtHour(X.hours.open)}</span>
+      <span class="hours ${open ? 'open' : 'closed'}"><span class="dot"></span>${open ? 'Open now · ' + fmtHour(X.hours.open) + ' – ' + fmtHour(X.hours.close) : (closedToday() ? 'Closed today' : 'Closed · opens at ' + fmtHour(X.hours.open))}</span>
     </div>
-    ${open ? '' : `<div class="closed-banner">We are closed right now. You can look at the menu, and ordering opens daily from ${fmtHour(X.hours.open)} to ${fmtHour(X.hours.close)}.</div>`}
+    ${open ? '' : closedToday() ? `<div class="closed-banner">We are closed today. You can look at the menu, and ordering opens again tomorrow.</div>` : `<div class="closed-banner">We are closed right now. You can look at the menu, and ordering opens daily from ${fmtHour(X.hours.open)} to ${fmtHour(X.hours.close)}.</div>`}
     ${open && happyHourOn() ? '<div class="offer">🔥 Happy Hour: ' + OFFER.hh_pct + '% off Lite Bites &amp; Wraps until ' + fmtHour(OFFER.hh_end) + '</div>' : ''}
     <div class="searchwrap"><input class="search" id="search" placeholder="Search for dishes" value="${esc(state.query)}"></div>
     <div class="chips" id="chips">${cats.map(c => `<button class="chip ${state.activeCat === c ? 'active' : ''}" data-chip="${esc(c)}">${esc(c)}</button>`).join('')}</div>

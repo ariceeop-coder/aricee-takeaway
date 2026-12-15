@@ -38,6 +38,8 @@ Deno.serve(withCors(async (req) => {
     if ((count ?? 0) > 80) return json({ error: 'Too many requests right now, please try again in a minute.' }, 429);
 
     const { data: st } = await db.from('outlet_settings').select('*').eq('brand', brand).maybeSingle();
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+    if ((st as any)?.closed_date && String((st as any).closed_date) === today) return json({ error: 'We are closed today. Ordering opens again tomorrow.' }, 403);
     if (String(body.coupon || '').trim()) await throttleCouponTries(db, req);
     const coupon = await loadCoupon(db, String(body.coupon || ''), phone);
     const { data: menu, error: me } = await db.from('menu_items').select('id, category, name, price, brand, hidden_outlets, outlets');

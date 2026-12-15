@@ -358,6 +358,7 @@ const hourOpts = (v) => Array.from({ length: 24 }, (_, h) => `<option value="${h
 function viewOffers() {
   const card = o => { const s = S.settings[o] || { happy_hour_enabled: false, hh_start: 16, hh_end: 19, hh_pct: 50, student_enabled: false, student_pct: 15, manual_discount_enabled: true, gst_enabled: false, gst_pct: 5, gstin: '' };
     return `<div class="card"><h2>${OUTLET_NAME[o]}</h2>
+      <label class="sw" style="background:#3a1d1d;border-radius:10px;padding:10px 12px;margin-bottom:14px;"><input type="checkbox" id="${o}-cl" ${s.closed_date && s.closed_date === todayIST() ? 'checked' : ''}> <b>Closed today</b> <span class="soft small">- no online orders until tomorrow (then it reopens by itself). Press Save below.</span></label>
       <label class="sw"><input type="checkbox" id="${o}-hh" ${s.happy_hour_enabled ? 'checked' : ''}> <b>Happy Hour</b></label>
       <div class="row" style="margin:8px 0 14px;">from <select id="${o}-hs">${hourOpts(s.hh_start)}</select> to <select id="${o}-he">${hourOpts(s.hh_end)}</select> · <input id="${o}-hp" type="number" min="1" max="90" value="${esc(s.hh_pct)}" style="width:70px;"> % off <span class="soft small">(Lite Bites &amp; Indus Wraps)</span></div>
       <label class="sw"><input type="checkbox" id="${o}-st" ${s.student_enabled ? 'checked' : ''}> <b>Student discount</b> button on the billing screen</label>
@@ -417,10 +418,11 @@ function couponDialog(code) {
     $('layer').innerHTML = ''; toast('Deleted'); await loadTab();
   };
 }
+function todayIST() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()); }
 async function saveSettings(o) {
   const g = id => $(o + '-' + id);
   const row = { brand: o, happy_hour_enabled: g('hh').checked, hh_start: Number(g('hs').value), hh_end: Number(g('he').value), hh_pct: Number(g('hp').value),
-    student_enabled: g('st').checked, student_pct: Number(g('sp').value), manual_discount_enabled: g('md').checked, gst_enabled: g('gs').checked, gst_pct: Number(g('gp').value), gstin: g('gn').value.trim().toUpperCase() || null, est_wait_min: Math.min(120, Math.max(5, Number(g('ew').value) || 15)), updated_at: new Date().toISOString() };
+    student_enabled: g('st').checked, student_pct: Number(g('sp').value), manual_discount_enabled: g('md').checked, gst_enabled: g('gs').checked, gst_pct: Number(g('gp').value), gstin: g('gn').value.trim().toUpperCase() || null, closed_date: g('cl').checked ? todayIST() : null, est_wait_min: Math.min(120, Math.max(5, Number(g('ew').value) || 15)), updated_at: new Date().toISOString() };
   if (!(row.gst_pct >= 0 && row.gst_pct <= 28)) { toast('GST must be between 0 and 28'); return; }
   if (row.gst_enabled && row.gstin && !/^[0-9A-Z]{15}$/.test(row.gstin)) { toast('A GSTIN has 15 letters/numbers'); return; }
   if (row.hh_end <= row.hh_start) { toast('Happy Hour must end after it starts'); return; }
