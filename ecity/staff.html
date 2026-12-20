@@ -2407,22 +2407,35 @@ function unlockAudio() {
   }
   if (audioCtx.state === 'suspended') audioCtx.resume();
 }
-document.addEventListener('click', unlockAudio);
-document.addEventListener('touchstart', unlockAudio);
+function primePhone() {
+  try {
+    const a = phoneEl(); if (a.__primed) return;
+    a.muted = true; const p = a.play();
+    const done = () => { try { a.pause(); a.currentTime = 0; } catch (_) {} a.muted = false; a.__primed = true; };
+    if (p && p.then) p.then(done).catch(() => { a.muted = false; }); else done();
+  } catch (_) {}
+}
+function unlockAll() { unlockAudio(); if (!phoneActive) primePhone(); requestWake(); }
+let wakeLock = null;
+async function requestWake() { try { if ('wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch (_) {} }
+document.addEventListener('click', unlockAll);
+document.addEventListener('touchstart', unlockAll);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { requestWake(); try { refreshOnlineOrders(); } catch (_) {} } });
+window.addEventListener('online', () => { try { refreshOnlineOrders(); } catch (_) {} });
 
 const SOUND_NAMES = { phone: 'Telephone ring (vintage)', chime: 'Soft chime', doorbell: 'Doorbell (ding-dong)', bell: 'Loud bell', kaching: 'Ka-ching', alert: 'Urgent alert' };
 const SOUND_VOL = { low: 0.45, medium: 0.9, high: 1.6 };
 let ringTimer = null;
 
 /* Vintage telephone ringtone (sounds/phone-ring.mp3): rings continuously until the order is accepted */
-let phoneAudio = null, phoneTimer = null, phoneWatch = null, phoneActive = false;
+let phoneBlocked = false, phoneAudio = null, phoneTimer = null, phoneWatch = null, phoneActive = false;
 function phoneEl() { if (!phoneAudio) { phoneAudio = new Audio('../sounds/phone-ring.mp3'); phoneAudio.preload = 'auto'; } return phoneAudio; }
 function stopPhone() { phoneActive = false; if (phoneTimer) { clearTimeout(phoneTimer); phoneTimer = null; } if (phoneWatch) { clearInterval(phoneWatch); phoneWatch = null; } if (phoneAudio) { phoneAudio.onended = null; try { phoneAudio.pause(); } catch (_) {} } }
 function startPhone(mode, volKey) {
   const a = phoneEl(); const wanted = mode === 'once' ? 1 : mode === 'three' ? 3 : Infinity; let plays = 0;
   const waiting = () => (state.onlineOrders || []).length > 0;
   stopPhone(); phoneActive = true; a.volume = Math.min(1, (SOUND_VOL[volKey || state.settings.soundVolume] || SOUND_VOL.high) / 1.6);
-  const play = () => { plays++; if (!a.ended) { try { a.currentTime = 0; } catch (_) {} } const p = a.play(); if (p && p.catch) p.catch(() => {}); };
+  const play = () => { plays++; if (!a.ended) { try { a.currentTime = 0; } catch (_) {} } const p = a.play(); if (p && p.catch) p.catch(() => { phoneBlocked = true; try { toast('Tap anywhere on the screen to turn the ring sound on'); } catch (_) {} }); };
   a.onended = () => {
     if (!phoneActive || plays >= wanted || state.settings.soundEnabled === false) { phoneActive = false; return; }
     phoneTimer = setTimeout(() => { if (phoneActive && (mode !== 'until' || waiting())) play(); else phoneActive = false; }, 1200);
@@ -2508,9 +2521,10 @@ function subscribeOnlineOrders() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => {
       refreshOnlineOrders();
     })
-    .subscribe();
+    .subscribe((status) => { if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') { if (window.__resub) return; window.__resub = true; setTimeout(() => { window.__resub = false; try { supa.removeAllChannels(); subscribeOnlineOrders(); } catch (_) {} }, 5000); } });
+  if (!window.__orderPoll) window.__orderPoll = setInterval(() => { try { refreshOnlineOrders(true); } catch (_) {} }, 15000);
 }
-async function refreshOnlineOrders() {
+async function refreshOnlineOrders(fromPoll) {
   const { data, error } = await supa.from('orders').select('*').eq('status', 'pending').or('brand.is.null,brand.neq.Harlur').order('created_at', { ascending: true });
   if (error) return;
   const fresh = data || [];
@@ -2528,6 +2542,9 @@ async function refreshOnlineOrders() {
     const { data: k } = await supa.from('orders').select('*').in('status', ['accepted', 'ready']).eq('brand', OUTLET_BRAND).gte('created_at', since).order('created_at', { ascending: true });
     state.kitchenOrders = k || [];
   } catch (_) {}
+  const sig = fresh.map(o => o.id).join() + '|' + (state.kitchenOrders || []).map(o => o.id + o.status).join();
+  if (fromPoll && sig === window.__ordSig) return;
+  window.__ordSig = sig;
   render();
 }
 async function acceptOnlineOrder(order) {
