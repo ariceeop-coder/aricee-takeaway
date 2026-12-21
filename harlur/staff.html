@@ -2507,9 +2507,9 @@ function openBillDetail(idx) {
   const row = (k, v, b) => `<div style="display:flex;justify-content:space-between;padding:3px 0;${b ? 'font-weight:800;font-size:16px;border-top:1px solid #ddd;margin-top:4px;padding-top:8px;' : ''}"><span>${k}</span><span>${v}</span></div>`;
   const ov = document.createElement('div'); ov.id = 'bd-ov';
   ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:flex-end;justify-content:center;';
-  ov.innerHTML = `<div style="background:#fff;width:100%;max-width:520px;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px;">
+  ov.innerHTML = `<div style="background:#fff;width:100%;max-width:520px;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px;color:#111827;">
     <h3 style="margin:0;">Order #${o.orderNo} · ${escapeHtml(o.brand)}${o.manual ? ' <span style="color:#b45309;">(manual entry)</span>' : ''}</h3>
-    <p class="helptext" style="margin:2px 0 10px;">${o.date} · ${o.time}${o.payMode ? ' · Paid by ' + escapeHtml(o.payMode) : ''}</p>
+    <p class="helptext" style="margin:2px 0 10px;color:#374151;">${o.date} · ${o.time}${o.payMode ? ' · Paid by ' + escapeHtml(o.payMode) : ''}</p>
     ${(o.customerName || o.customerPhone) ? `<p style="margin:0 0 8px;">Customer: ${escapeHtml([o.customerName, o.customerPhone].filter(Boolean).join(' · '))}</p>` : ''}
     ${o.note ? `<p style="margin:0 0 8px;color:#b45309;">Note: ${escapeHtml(o.note)}</p>` : ''}
     <div style="border-top:1px solid #ddd;padding-top:8px;">
@@ -2536,8 +2536,8 @@ function openManualEntry() {
   const dflt = now.getFullYear() + '-' + p2(now.getMonth() + 1) + '-' + p2(now.getDate());
   const ov = document.createElement('div'); ov.id = 'man-ov';
   ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:flex-end;justify-content:center;';
-  const inp = 'width:100%;padding:10px;border:1px solid #ccc;border-radius:8px;font-size:15px;box-sizing:border-box;margin:3px 0 10px;';
-  ov.innerHTML = `<div style="background:#fff;width:100%;max-width:520px;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px;">
+  const inp = 'color:#111827;background:#fff;width:100%;padding:10px;border:1px solid #ccc;border-radius:8px;font-size:15px;box-sizing:border-box;margin:3px 0 10px;';
+  ov.innerHTML = `<div style="background:#fff;width:100%;max-width:520px;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px;color:#111827;">
     <h3 style="margin:0 0 4px;">Add a missed / manual sale</h3>
     <p class="helptext" style="margin:0 0 10px;">For money already received that was never billed (or an extra paid item). It is added to the sales records for the date you choose.</p>
     <label>Date</label><input id="man-date" type="date" value="${dflt}" max="${dflt}" style="${inp}">
