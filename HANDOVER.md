@@ -67,3 +67,4 @@ Menu-card redesign reference; go-ahead for custom-domain move (then: Pages custo
 - Not yet tested against real phones/push services (sandbox cannot reach them): test on an Android phone and an iPhone.
 - 'Closed today' switch per outlet in the owner Offers tab (outlet_settings.closed_date = today's India date; reopens by itself next day). Customer pages show a closed banner and create-order (v25) refuses orders.
 - Walk-in bills now take their number from the server counter (RPC next_walkin_no), same sequence as online orders; offline falls back to the tablet's local number.
+- Manual / missed sale entry (staff History tab): adds a bills row (manual=true, note, pay_mode) back-dated to the chosen date, GST included in the amount; owner Sales shows the count of manual entries.

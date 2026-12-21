@@ -229,7 +229,7 @@ function viewSales() {
   const top = Object.entries(items).sort((a, b) => b[1].q - a[1].q).slice(0, 10);
   return filterBar() + `
     <div class="grid">
-      <div class="stat"><div class="k">Total sales</div><div class="v">${rs(total)}</div><div class="s">${n} bills · avg ${rs(n ? total / n : 0)}</div></div>
+      <div class="stat"><div class="k">Total sales</div><div class="v">${rs(total)}</div><div class="s">${n} bills · avg ${rs(n ? total / n : 0)}${d.bills.some(b => b.manual) ? ' · incl. ' + d.bills.filter(b => b.manual).length + ' manual entr' + (d.bills.filter(b => b.manual).length === 1 ? 'y' : 'ies') + ' (' + rs(sum(d.bills.filter(b => b.manual), b => b.total)) + ')' : ''}</div></div>
       <div class="stat"><div class="k">Discounts given</div><div class="v">${rs(disc)}</div><div class="s">across ${d.bills.filter(b => Number(b.discount_amt) > 0).length} bills</div></div>
       <div class="stat"><div class="k">GST in sales</div><div class="v">${rs(gst)}</div><div class="s">CGST + SGST</div></div>
       <div class="stat"><div class="k">Online payments</div><div class="v">${rs(collected)}</div><div class="s">${paidOnline.length} paid · refunded ${rs(refunded)}</div></div>

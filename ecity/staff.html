@@ -2076,14 +2076,16 @@ function renderMenu() {
 
 function renderHistory() {
   if (state.orders.length === 0) {
-    return `<h1 class="pagetitle">Order History</h1><div class="empty-state">No bills printed yet today.</div>`;
+    return `<h1 class="pagetitle">Order History</h1><button class="btn-secondary" id="manual-add-btn" style="margin-bottom:10px;">+ Add a missed / manual sale</button><div class="empty-state">No bills printed yet today.</div>`;
   }
   return `
     <h1 class="pagetitle">Order History</h1>
+    <button class="btn-secondary" id="manual-add-btn" style="margin-bottom:10px;">+ Add a missed / manual sale</button>
     ${state.orders.slice(0, 100).map(o => `
       <div class="order-hist-item">
-        <div class="oh-top"><span>#${o.orderNo} · ${escapeHtml(o.brand)}</span><span>Rs.${o.total.toFixed(2)}</span></div>
-        <div class="oh-meta">${o.date} · ${o.time}</div>
+        <div class="oh-top"><span>#${o.orderNo} · ${escapeHtml(o.brand)}${o.manual ? ' <b style="color:#b45309;">MANUAL</b>' : ''}</span><span>Rs.${o.total.toFixed(2)}</span></div>
+        <div class="oh-meta">${o.date} · ${o.time}${o.payMode ? ' · ' + escapeHtml(o.payMode) : ''}</div>
+        ${o.note ? `<div class="oh-meta" style="color:#b45309;">Note: ${escapeHtml(o.note)}</div>` : ''}
         <div class="oh-items">${o.items.map(it => `${it.qty}× ${escapeHtml(it.name)}`).join(', ')}</div>
         <button class="icon-btn" data-reprint="${o.orderNo}-${o.date}-${o.time}" style="color:var(--orange-dark);font-weight:700;padding:0;">Reprint bill</button>
       </div>
@@ -2239,6 +2241,7 @@ function attachHandlers() {
   if (kotBtn) kotBtn.onclick = sendKOT;
   const billBtn = document.getElementById('print-bill');
   if (billBtn) billBtn.onclick = printBillAndCheckout;
+  const manBtn = document.getElementById('manual-add-btn'); if (manBtn) manBtn.onclick = openManualEntry;
 
   document.querySelectorAll('[data-price]').forEach(inp => {
     inp.onchange = () => editMenuPrice(inp.dataset.price, inp.value);
@@ -2380,11 +2383,12 @@ function billTs(o) {
 }
 function billRow(o) {
   return { order_no: String(o.orderNo), brand: o.brand, bill_date: o.date, bill_time: o.time, items: o.items,
-    subtotal: o.subtotal || 0, discount_amt: o.discountAmt || 0, cgst_amt: o.cgstAmt || 0, sgst_amt: o.sgstAmt || 0, total: o.total || 0, customer_name: o.customerName || null, customer_phone: o.customerPhone || null };
+    subtotal: o.subtotal || 0, discount_amt: o.discountAmt || 0, cgst_amt: o.cgstAmt || 0, sgst_amt: o.sgstAmt || 0, total: o.total || 0, customer_name: o.customerName || null, customer_phone: o.customerPhone || null,
+    ...(o.manual ? { manual: true, note: o.note || null, pay_mode: o.payMode || null, created_at: new Date(o.ts).toISOString() } : {}) };
 }
 function rowToBill(r) {
   const o = { orderNo: isNaN(Number(r.order_no)) ? r.order_no : Number(r.order_no), brand: r.brand || 'Aricee', date: r.bill_date, time: r.bill_time,
-    items: r.items || [], subtotal: Number(r.subtotal), discountAmt: Number(r.discount_amt), cgstAmt: Number(r.cgst_amt), sgstAmt: Number(r.sgst_amt), total: Number(r.total), customerName: r.customer_name || '', customerPhone: r.customer_phone || '' };
+    items: r.items || [], subtotal: Number(r.subtotal), discountAmt: Number(r.discount_amt), cgstAmt: Number(r.cgst_amt), sgstAmt: Number(r.sgst_amt), total: Number(r.total), customerName: r.customer_name || '', customerPhone: r.customer_phone || '', manual: !!r.manual, note: r.note || '', payMode: r.pay_mode || '' };
   o.ts = billTs(o) || new Date(r.created_at).getTime();
   return o;
 }
@@ -2488,6 +2492,70 @@ function playNewOrderSound() {
     // keeps ringing every few seconds until nobody is waiting to be accepted
     ringTimer = setInterval(() => { if (state.settings.soundEnabled === false || !(state.onlineOrders || []).length) { stopRinging(); return; } ringOnce(); }, 4000);
   }
+}
+
+/* ---------- manual / missed sale (paid but never billed, extra paid items, etc.) ---------- */
+function openManualEntry() {
+  if (document.getElementById('man-ov')) return;
+  const now = new Date(), p2 = n => String(n).padStart(2, '0');
+  const dflt = now.getFullYear() + '-' + p2(now.getMonth() + 1) + '-' + p2(now.getDate());
+  const ov = document.createElement('div'); ov.id = 'man-ov';
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:flex-end;justify-content:center;';
+  const inp = 'width:100%;padding:10px;border:1px solid #ccc;border-radius:8px;font-size:15px;box-sizing:border-box;margin:3px 0 10px;';
+  ov.innerHTML = `<div style="background:#fff;width:100%;max-width:520px;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px;">
+    <h3 style="margin:0 0 4px;">Add a missed / manual sale</h3>
+    <p class="helptext" style="margin:0 0 10px;">For money already received that was never billed (or an extra paid item). It is added to the sales records for the date you choose.</p>
+    <label>Date</label><input id="man-date" type="date" value="${dflt}" max="${dflt}" style="${inp}">
+    <label>Time</label><input id="man-time" type="time" value="${p2(now.getHours())}:${p2(now.getMinutes())}" style="${inp}">
+    <label>What was sold (write it freely)</label>
+    <div id="man-lines"></div>
+    <button class="btn-secondary" id="man-addline" type="button" style="margin-bottom:10px;">+ Add another line</button>
+    <label>Payment received by</label>
+    <select id="man-pay" style="${inp}"><option>UPI</option><option>Cash</option><option>Card</option><option>Online (Razorpay)</option><option>Other</option></select>
+    <label>Online order # it belongs to (optional)</label><input id="man-link" type="number" inputmode="numeric" placeholder="e.g. ${state.onlineOrders && state.onlineOrders[0] ? state.onlineOrders[0].order_no : '36'}" style="${inp}">
+    <label>Customer name / phone (optional)</label><input id="man-cust" placeholder="Name, phone" style="${inp}">
+    <label>Note (why this is being added)</label><textarea id="man-note" rows="2" placeholder="e.g. Customer called, paid for 1 boiled egg to add to the bowl" style="${inp}"></textarea>
+    <p class="helptext" id="man-sum" style="font-weight:700;"></p>
+    <div style="display:flex;gap:8px;"><button class="btn-secondary" id="man-cancel" type="button" style="flex:1;">Cancel</button><button class="btn-primary" id="man-save" type="button" style="flex:2;">Save to records</button></div>
+  </div>`;
+  document.body.appendChild(ov);
+  const linesEl = ov.querySelector('#man-lines');
+  const addLine = () => { const d = document.createElement('div'); d.style.cssText = 'display:flex;gap:6px;margin-bottom:6px;';
+    d.innerHTML = `<input class="ml-n" placeholder="Item e.g. Boiled egg" style="flex:3;padding:10px;border:1px solid #ccc;border-radius:8px;font-size:15px;min-width:0;"><input class="ml-q" type="number" inputmode="numeric" value="1" min="1" style="flex:1;padding:10px;border:1px solid #ccc;border-radius:8px;font-size:15px;min-width:0;"><input class="ml-p" type="number" inputmode="decimal" placeholder="Rs paid" style="flex:1.4;padding:10px;border:1px solid #ccc;border-radius:8px;font-size:15px;min-width:0;">`;
+    linesEl.appendChild(d); d.querySelectorAll('input').forEach(i => i.oninput = calc); };
+  const read = () => [...linesEl.children].map(d => ({ name: d.querySelector('.ml-n').value.trim(), qty: Math.max(1, parseInt(d.querySelector('.ml-q').value) || 1), price: Number(d.querySelector('.ml-p').value) || 0 })).filter(l => l.name && l.price > 0);
+  const calc = () => { const t = read().reduce((s, l) => s + l.qty * l.price, 0); ov.querySelector('#man-sum').textContent = 'Total received: Rs.' + t.toFixed(2) + (state.offer.gst_enabled ? ' (GST included in this amount)' : ''); };
+  linesEl.insertAdjacentHTML('beforebegin', ''); addLine(); calc();
+  ov.querySelector('#man-addline').onclick = addLine;
+  ov.querySelector('#man-cancel').onclick = () => ov.remove();
+  ov.querySelector('#man-save').onclick = async (ev) => {
+    const btn = ev.currentTarget; const lines = read();
+    if (!lines.length) { toast('Add at least one item with the amount received.'); return; }
+    const dv = ov.querySelector('#man-date').value, tv = ov.querySelector('#man-time').value || '12:00';
+    if (!dv) { toast('Choose the date.'); return; }
+    const when = new Date(dv + 'T' + tv + ':00+05:30');
+    if (isNaN(when) || when.getTime() > Date.now() + 60000) { toast('The date and time cannot be in the future.'); return; }
+    const note = ov.querySelector('#man-note').value.trim();
+    if (!note) { toast('Please write a short note on why this is added.'); return; }
+    btn.disabled = true;
+    const total = Math.round(lines.reduce((s, l) => s + l.qty * l.price, 0) * 100) / 100;
+    const pct = state.offer.gst_enabled ? (Number(state.offer.gst_pct) || 0) : 0;
+    const taxable = Math.round(total / (1 + pct / 100) * 100) / 100;
+    const half = Math.round((total - taxable) / 2 * 100) / 100;
+    const link = ov.querySelector('#man-link').value.trim();
+    const no = link ? Number(link) : await serverOrderNo();
+    const cust = ov.querySelector('#man-cust').value.trim();
+    const order = { orderNo: no, brand: OUTLET_BRAND, manual: true, note: note, payMode: ov.querySelector('#man-pay').value,
+      date: when.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }), time: when.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }),
+      items: lines.map(l => ({ name: l.name, qty: l.qty, price: l.price, mods: [] })), ts: when.getTime(),
+      customerName: cust, customerPhone: '', subtotal: taxable, discountAmt: 0, cgstAmt: half, sgstAmt: half, total: total };
+    try {
+      const { error } = await supa.from('bills').insert([billRow(order)]);
+      if (error) throw error;
+    } catch (e) { btn.disabled = false; toast('Could not save (check internet) - nothing was added. Try again.', 3500); return; }
+    state.orders.unshift(order); state.orders.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+    persist(); ov.remove(); render(); toast('Added to the sales records.');
+  };
 }
 
 /* GST (both halves) on an amount, using the owner's setting for this outlet */

@@ -131,3 +131,6 @@ alter table outlet_settings add column if not exists gst_enabled boolean not nul
 
 -- Walk-in bills use the same counter as online orders (staff pages call this)
 -- function public.next_walkin_no(p_brand text): staff/owner only, own outlet; increments order_counters.
+
+-- Manual / missed sales: bills.note text, bills.pay_mode text, bills.manual boolean (default false).
+-- Staff History tab -> "+ Add a missed / manual sale" inserts a bills row with created_at = chosen date/time.
