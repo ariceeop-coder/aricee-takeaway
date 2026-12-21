@@ -66,3 +66,4 @@ Menu-card redesign reference; go-ahead for custom-domain move (then: Pages custo
 - iPhone: push works only for iOS 16.4+ when the page was added to the Home Screen and the order is placed from that icon (the home-screen app has separate storage from Safari). The page shows instructions for iPhone Safari users.
 - Not yet tested against real phones/push services (sandbox cannot reach them): test on an Android phone and an iPhone.
 - 'Closed today' switch per outlet in the owner Offers tab (outlet_settings.closed_date = today's India date; reopens by itself next day). Customer pages show a closed banner and create-order (v25) refuses orders.
+- Walk-in bills now take their number from the server counter (RPC next_walkin_no), same sequence as online orders; offline falls back to the tablet's local number.

@@ -128,3 +128,6 @@ alter table outlet_settings add column if not exists gst_enabled boolean not nul
 -- Coupon guessing limit (Dec 2026): server-only table coupon_attempts(ip, created_at); check-coupon and create-order allow 10 coupon tries / 10 min per network address.
 -- create table if not exists public.coupon_attempts (id bigint generated always as identity primary key, ip text not null, created_at timestamptz not null default now());
 -- alter table public.coupon_attempts enable row level security;  revoke all on public.coupon_attempts from anon, authenticated;
+
+-- Walk-in bills use the same counter as online orders (staff pages call this)
+-- function public.next_walkin_no(p_brand text): staff/owner only, own outlet; increments order_counters.

@@ -1347,6 +1347,14 @@ function todayStr() {
   return d.getFullYear() + '-' + (d.getMonth()+1) + '-' + d.getDate();
 }
 
+/* walk-in bills take their number from the same server counter as online orders (never resets, no clashes) */
+async function serverOrderNo() {
+  try {
+    const { data, error } = await supa.rpc('next_walkin_no', { p_brand: OUTLET_BRAND });
+    if (!error && data != null) return Number(data);
+  } catch (_) {}
+  return nextOrderNo();   // offline fallback: local number
+}
 function nextOrderNo() {
   const t = todayStr();
   if (state.counter.date !== t) { state.counter = { date: t, n: 0 }; }
@@ -1738,9 +1746,10 @@ async function doPrint(bytes) {
 }
 
 /* ---------- order actions ---------- */
-function sendKOT() {
+let numBusy = false;
+async function sendKOT() {
   if (state.cart.length === 0) { toast('Cart is empty.'); return; }
-  if (!state.currentOrderNo) state.currentOrderNo = nextOrderNo();
+  if (!state.currentOrderNo) { if (numBusy) return; numBusy = true; try { state.currentOrderNo = await serverOrderNo(); } finally { numBusy = false; } }
   const order = {
     orderNo: state.currentOrderNo,
     brand: state.brand,
@@ -1750,9 +1759,9 @@ function sendKOT() {
   doPrint(buildKOTBytes(order));
   persist();
 }
-function printBillAndCheckout(finalStatus) {
+async function printBillAndCheckout(finalStatus) {
   if (state.cart.length === 0) { toast('Cart is empty.'); return; }
-  if (!state.currentOrderNo) state.currentOrderNo = nextOrderNo();
+  if (!state.currentOrderNo) { if (numBusy) return; numBusy = true; try { state.currentOrderNo = await serverOrderNo(); } finally { numBusy = false; } if (state.cart.length === 0) return; }
   const totals = cartTotals();
   const now = new Date();
   const order = {
