@@ -2078,8 +2078,8 @@ function renderHistory() {
   return `
     <h1 class="pagetitle">Order History</h1>
     <button class="btn-secondary" id="manual-add-btn" style="margin-bottom:10px;">+ Add a missed / manual sale</button>
-    ${state.orders.slice(0, 100).map(o => `
-      <div class="order-hist-item" data-hist="${o.orderNo}-${o.date}-${o.time}" style="cursor:pointer;">
+    ${state.orders.slice(0, 100).map((o, hi) => `
+      <div class="order-hist-item" data-hist="${hi}" style="cursor:pointer;">
         <div class="oh-top"><span>#${o.orderNo} · ${escapeHtml(o.brand)}${o.manual ? ' <b style="color:#b45309;">MANUAL</b>' : ''}</span><span>Rs.${o.total.toFixed(2)}</span></div>
         <div class="oh-meta">${o.date} · ${o.time}${o.payMode ? ' · ' + escapeHtml(o.payMode) : ''}</div>
         ${o.note ? `<div class="oh-meta" style="color:#b45309;">Note: ${escapeHtml(o.note)}</div>` : ''}
@@ -2281,7 +2281,6 @@ function attachHandlers() {
     };
   });
 
-  document.querySelectorAll('[data-hist]').forEach(el => { el.onclick = () => openBillDetail(el.dataset.hist); });
   const testBtn = document.getElementById('s-sound-test');
   if (testBtn) testBtn.onclick = () => { unlockAudio(); setTimeout(() => ringOnce(document.getElementById('s-sound').value, document.getElementById('s-sound-vol').value), 80); };
   const soundSel = document.getElementById('s-sound');
@@ -2494,9 +2493,15 @@ function playNewOrderSound() {
 }
 
 /* ---------- bill details (tap an order in History) ---------- */
-function openBillDetail(key) {
-  const o = state.orders.find(x => (x.orderNo + '-' + x.date + '-' + x.time) === key);
-  if (!o || document.getElementById('bd-ov')) return;
+document.addEventListener('click', (e) => {
+  const card = e.target.closest && e.target.closest('[data-hist]');
+  if (!card || e.target.closest('[data-reprint]')) return;
+  try { openBillDetail(card.dataset.hist); } catch (err) { toast('Could not open: ' + (err && err.message || err), 4000); }
+});
+function openBillDetail(idx) {
+  const o = state.orders[Number(idx)];
+  if (!o) { toast('Could not open this order.'); return; }
+  const old = document.getElementById('bd-ov'); if (old) old.remove();
   const rs = n => 'Rs.' + (Number(n) || 0).toFixed(2);
   const gst = (Number(o.cgstAmt) || 0) + (Number(o.sgstAmt) || 0);
   const row = (k, v, b) => `<div style="display:flex;justify-content:space-between;padding:3px 0;${b ? 'font-weight:800;font-size:16px;border-top:1px solid #ddd;margin-top:4px;padding-top:8px;' : ''}"><span>${k}</span><span>${v}</span></div>`;
