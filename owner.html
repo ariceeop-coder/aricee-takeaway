@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <title>Owner Console · Aricee</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js"></script>
-<script src="menu-extras.js?v=b398ccad"></script>
+<script src="menu-extras.js?v=16d5b94d"></script>
 <style>
   :root { color-scheme: dark; --bg:#09090C; --card:#131318; --card2:#1A1A21; --text:#F5F5F7; --soft:#8D8D99; --line:#26262E; --accent:#FF7A2F; --accent2:#FFB24A; --good:#3DDC97; --bad:#FF5C6C; --warn:#FFC14D; --chip:#1C1C23; }
   * { box-sizing: border-box; }
@@ -152,6 +152,7 @@ async function loadTab() {
   try {
     if (S.tab === 'sales') await loadSales();
     else if (S.tab === 'orders' || S.tab === 'refunds') await loadOrders();
+    else if (S.tab === 'reviews') await loadReviews();
     else if (S.tab === 'menu') await loadMenu();
     else if (S.tab === 'offers') await loadOffers();
   } catch (e) { toast('Could not load: ' + (e.message || e), 5000); }
@@ -195,7 +196,7 @@ function render() {
     $('go').onclick = doLogin; $('pw').onkeydown = e => { if (e.key === 'Enter') doLogin(); };
     return;
   }
-  const tabs = [['sales', 'Sales'], ['orders', 'Orders'], ['refunds', 'Refunds'], ['menu', 'Menu & prices'], ['offers', 'Offers & promo codes'], ['backup', 'Backup']];
+  const tabs = [['sales', 'Sales'], ['orders', 'Orders'], ['refunds', 'Refunds'], ['reviews', 'Reviews'], ['menu', 'Menu & prices'], ['offers', 'Offers & promo codes'], ['backup', 'Backup']];
   app.innerHTML = `<header><div class="bar"><h1>Owner Console</h1><span class="who">${esc(S.email)}</span><button class="btn ghost small" id="lo">Log out</button></div>
     <nav>${tabs.map(([k, l]) => `<button data-tab="${k}" class="${S.tab === k ? 'on' : ''}">${l}</button>`).join('')}</nav></header>
     <main>${S.busy ? '<div class="soft">Loading…</div>' : view()}</main>`;
@@ -204,13 +205,28 @@ function render() {
   if (!S.busy) bind();
 }
 function view() {
-  return { sales: viewSales, orders: viewOrders, refunds: viewRefunds, menu: viewMenu, offers: viewOffers, backup: viewBackup }[S.tab]();
+  return { sales: viewSales, orders: viewOrders, refunds: viewRefunds, reviews: viewReviews, menu: viewMenu, offers: viewOffers, backup: viewBackup }[S.tab]();
 }
 function filterBar(withOutlet = true) {
   const rg = [['today', 'Today'], ['yesterday', 'Yesterday'], ['7d', 'Last 7 days'], ['30d', 'Last 30 days'], ['month', 'This month'], ['custom', 'Custom']];
   return `<div class="row">${rg.map(([k, l]) => `<button class="chip ${S.range === k ? 'on' : ''}" data-range="${k}">${l}</button>`).join('')}
     ${S.range === 'custom' ? `<input type="date" id="rfrom" value="${esc(S.from)}"> to <input type="date" id="rto" value="${esc(S.to)}"><button class="btn small" id="rgo">Show</button>` : ''}</div>
     ${withOutlet ? `<div class="row"><button class="chip ${S.outlet === 'all' ? 'on' : ''}" data-outlet="all">Both outlets</button>${OUTLETS.map(o => `<button class="chip ${S.outlet === o ? 'on' : ''}" data-outlet="${o}">${OUTLET_NAME[o]}</button>`).join('')}</div>` : ''}`;
+}
+
+/* --- reviews --- */
+async function loadReviews() {
+  const r = rangeBounds();
+  S.reviews = await fetchAll('reviews', q => { q = q.gte('created_at', r.start).lt('created_at', r.end).order('created_at', { ascending: false }); return S.outlet === 'all' ? q : q.eq('brand', S.outlet); });
+}
+function viewReviews() {
+  const L = S.reviews || [];
+  const avg = L.length ? L.reduce((s, x) => s + x.rating, 0) / L.length : 0;
+  const stars = n => '★'.repeat(n) + '☆'.repeat(5 - n);
+  const low = L.filter(x => x.rating <= 3).length;
+  return filterBar() + `<div class="stats"><div class="stat"><div class="k">Reviews</div><div class="v">${L.length}</div><div class="s">in this period</div></div>
+    <div class="stat"><div class="k">Average</div><div class="v">${L.length ? avg.toFixed(1) + ' ★' : '-'}</div><div class="s">${low} of 3★ or less</div></div></div>
+    <div class="card" style="margin-top:14px;"><h2>Customer feedback</h2>${L.length ? L.map(x => `<div style="padding:10px 0;border-top:1px solid #eee;"><div><b style="color:#b45309;">${stars(x.rating)}</b> &nbsp; #${esc(x.order_no || '')} · ${esc(x.brand)} · ${esc(new Date(x.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }))}</div>${x.comment ? `<div style="margin-top:4px;">${esc(x.comment)}</div>` : ''}</div>`).join('') : '<div class="soft">No reviews in this period.</div>'}</div>`;
 }
 
 /* --- sales --- */

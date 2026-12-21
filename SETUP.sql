@@ -134,3 +134,6 @@ alter table outlet_settings add column if not exists gst_enabled boolean not nul
 
 -- Manual / missed sales: bills.note text, bills.pay_mode text, bills.manual boolean (default false).
 -- Staff History tab -> "+ Add a missed / manual sale" inserts a bills row with created_at = chosen date/time.
+
+-- Customer reviews: table public.reviews (order_id unique, brand, order_no, rating 1-5, comment<=500). RLS on; only owner (and that outlet's staff) can SELECT.
+-- Customers submit via RPC public.submit_review(p_id, p_rating, p_comment): only for orders with status 'billed', one review per order.

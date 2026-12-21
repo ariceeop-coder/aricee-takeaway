@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js"></script>
-<script src="../menu-extras.js?v=b398ccad"></script>
+<script src="../menu-extras.js?v=16d5b94d"></script>
 <style>
   :root {
     --accent: #FC8019;
@@ -499,6 +499,36 @@ function statusLabel(s) {
   if (s === 'billed') return { text: 'Collected — thank you!', cls: 'accepted', step: 3 };
   return { text: 'Order received — waiting for the kitchen', cls: '', step: 0 };
 }
+/* ---------- review after collection ---------- */
+const REV_KEY = 'aricee_review_';
+const REVIEW_LINK = ((X.reviewLinks || {})[OUTLET] || '').trim();
+function reviewDone(id) { try { return localStorage.getItem(REV_KEY + id) || ''; } catch (_) { return ''; } }
+function reviewHtml(po) {
+  if (po.status !== 'billed') return '';
+  const done = reviewDone(po.id);
+  if (done) {
+    const hi = Number(done) >= 4;
+    return `<div class="track" style="text-align:center;"><div style="font-weight:700;margin-bottom:6px;">Thank you for your feedback!</div>${hi && REVIEW_LINK ? `<div class="soft" style="font-size:13px;margin-bottom:8px;">Glad you enjoyed it. Would you share it on Google too?</div><a href="${esc(REVIEW_LINK)}" target="_blank" rel="noopener" class="primary" style="display:block;text-decoration:none;text-align:center;padding:12px;border-radius:10px;">Rate us on Google</a>` : ''}</div>`;
+  }
+  const r = state.rv || (state.rv = { rating: 0, comment: '', busy: false });
+  const stars = [1, 2, 3, 4, 5].map(n => `<button type="button" data-star="${n}" style="background:none;border:0;font-size:34px;line-height:1;padding:2px 4px;cursor:pointer;color:${n <= r.rating ? '#f59e0b' : '#d1d5db'};">★</button>`).join('');
+  return `<div class="track" style="text-align:center;"><div style="font-weight:700;">How was your food?</div><div style="margin:6px 0;">${stars}</div>
+    ${r.rating ? `<textarea id="rv-text" rows="2" maxlength="500" placeholder="${r.rating <= 3 ? 'Sorry about that. What went wrong?' : 'Anything you would like to tell us? (optional)'}" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #ccc;border-radius:8px;font:inherit;margin-bottom:8px;">${esc(r.comment)}</textarea><button class="primary" id="rv-send" ${r.busy ? 'disabled' : ''}>${r.busy ? 'Sending…' : 'Submit'}</button>${state.rvErr ? `<div style="color:#b91c1c;font-size:13px;margin-top:6px;">${esc(state.rvErr)}</div>` : ''}` : ''}</div>`;
+}
+function bindReview(po) {
+  document.querySelectorAll('[data-star]').forEach(b => b.onclick = () => { const t = $('rv-text'); if (t) state.rv.comment = t.value; state.rv.rating = Number(b.dataset.star); render(); });
+  const send = $('rv-send'); if (!send) return;
+  send.onclick = async () => {
+    const r = state.rv; r.comment = ($('rv-text') || {}).value || ''; r.busy = true; state.rvErr = ''; render();
+    try {
+      const { error } = await supa.rpc('submit_review', { p_id: po.id, p_rating: r.rating, p_comment: r.comment });
+      if (error) throw error;
+      try { localStorage.setItem(REV_KEY + po.id, String(r.rating)); } catch (_) {}
+      state.rv = null;
+    } catch (e) { r.busy = false; state.rvErr = 'Could not send right now. Please try again.'; }
+    render();
+  };
+}
 function trackHtml(po) {
   const st = statusLabel(po.status), step = st.step;
   if (step < 0) return '';
@@ -517,7 +547,7 @@ function clearTrack() { try { localStorage.removeItem(TRACK_KEY); } catch (_) {}
 function resumeTrack() {
   try {
     const t = JSON.parse(localStorage.getItem(TRACK_KEY) || 'null');
-    if (!t || !t.id || Date.now() - (t.at || 0) > 12 * 3600 * 1000 || ['billed', 'cancelled', 'expired'].includes(t.status)) { clearTrack(); return; }
+    if (!t || !t.id || Date.now() - (t.at || 0) > 12 * 3600 * 1000 || ['cancelled', 'expired'].includes(t.status) || (t.status === 'billed' && reviewDone(t.id))) { clearTrack(); return; }
     state.placedOrder = t; pollOrderStatus(t.id); render();
   } catch (_) {}
 }
@@ -570,6 +600,7 @@ function render() {
         <div class="status ${st.cls}">${st.text}</div>
         ${trackHtml(state.placedOrder)}
         ${pushBoxHtml(state.placedOrder)}
+        ${reviewHtml(state.placedOrder)}
         <div class="summary">
           ${state.placedOrder.lines.map(c => `<div class="cl"><div style="flex:1"><div class="n">${c.qty} × ${esc(c.name)}</div>${c.mods.length ? `<div class="m">${esc(modsLabel(c.mods))}</div>` : ''}</div><div class="tp">${money(c.price * c.qty)}</div></div>`).join('')}
           <div class="bill"><div class="row t"><span>Total</span><span>${money(state.placedOrder.total)}</span></div></div>
@@ -578,6 +609,7 @@ function render() {
       </div>`;
     $('again').onclick = () => { state.placedOrder = null; clearTrack(); document.title = OUTLET_NAME; render(); };
     if ($('notify-btn')) $('notify-btn').onclick = () => enablePush(false);
+    bindReview(state.placedOrder);
     return;
   }
   const open = isOpen();
