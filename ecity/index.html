@@ -547,7 +547,7 @@ function clearTrack() { try { localStorage.removeItem(TRACK_KEY); } catch (_) {}
 function resumeTrack() {
   try {
     const t = JSON.parse(localStorage.getItem(TRACK_KEY) || 'null');
-    if (!t || !t.id || Date.now() - (t.at || 0) > 12 * 3600 * 1000 || ['cancelled', 'expired'].includes(t.status) || (t.status === 'billed' && reviewDone(t.id))) { clearTrack(); return; }
+    if (!t || !t.id || Date.now() - (t.at || 0) > 24 * 3600 * 1000 || ['cancelled', 'expired'].includes(t.status) || (t.status === 'billed' && reviewDone(t.id))) { clearTrack(); return; }
     state.placedOrder = t; pollOrderStatus(t.id); render();
   } catch (_) {}
 }
