@@ -2079,7 +2079,7 @@ function renderHistory() {
     <h1 class="pagetitle">Order History</h1>
     <button class="btn-secondary" id="manual-add-btn" style="margin-bottom:10px;">+ Add a missed / manual sale</button>
     ${state.orders.slice(0, 100).map(o => `
-      <div class="order-hist-item">
+      <div class="order-hist-item" data-hist="${o.orderNo}-${o.date}-${o.time}" style="cursor:pointer;">
         <div class="oh-top"><span>#${o.orderNo} · ${escapeHtml(o.brand)}${o.manual ? ' <b style="color:#b45309;">MANUAL</b>' : ''}</span><span>Rs.${o.total.toFixed(2)}</span></div>
         <div class="oh-meta">${o.date} · ${o.time}${o.payMode ? ' · ' + escapeHtml(o.payMode) : ''}</div>
         ${o.note ? `<div class="oh-meta" style="color:#b45309;">Note: ${escapeHtml(o.note)}</div>` : ''}
@@ -2273,13 +2273,15 @@ function attachHandlers() {
     };
   });
   document.querySelectorAll('[data-reprint]').forEach(el => {
-    el.onclick = () => {
+    el.onclick = (ev) => {
+      ev.stopPropagation();
       const key = el.dataset.reprint;
       const order = state.orders.find(o => (o.orderNo+'-'+o.date+'-'+o.time) === key);
       if (order) doPrint(buildBillBytes(order, order));
     };
   });
 
+  document.querySelectorAll('[data-hist]').forEach(el => { el.onclick = () => openBillDetail(el.dataset.hist); });
   const testBtn = document.getElementById('s-sound-test');
   if (testBtn) testBtn.onclick = () => { unlockAudio(); setTimeout(() => ringOnce(document.getElementById('s-sound').value, document.getElementById('s-sound-vol').value), 80); };
   const soundSel = document.getElementById('s-sound');
@@ -2489,6 +2491,37 @@ function playNewOrderSound() {
     // keeps ringing every few seconds until nobody is waiting to be accepted
     ringTimer = setInterval(() => { if (state.settings.soundEnabled === false || !(state.onlineOrders || []).length) { stopRinging(); return; } ringOnce(); }, 4000);
   }
+}
+
+/* ---------- bill details (tap an order in History) ---------- */
+function openBillDetail(key) {
+  const o = state.orders.find(x => (x.orderNo + '-' + x.date + '-' + x.time) === key);
+  if (!o || document.getElementById('bd-ov')) return;
+  const rs = n => 'Rs.' + (Number(n) || 0).toFixed(2);
+  const gst = (Number(o.cgstAmt) || 0) + (Number(o.sgstAmt) || 0);
+  const row = (k, v, b) => `<div style="display:flex;justify-content:space-between;padding:3px 0;${b ? 'font-weight:800;font-size:16px;border-top:1px solid #ddd;margin-top:4px;padding-top:8px;' : ''}"><span>${k}</span><span>${v}</span></div>`;
+  const ov = document.createElement('div'); ov.id = 'bd-ov';
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:flex-end;justify-content:center;';
+  ov.innerHTML = `<div style="background:#fff;width:100%;max-width:520px;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px;">
+    <h3 style="margin:0;">Order #${o.orderNo} · ${escapeHtml(o.brand)}${o.manual ? ' <span style="color:#b45309;">(manual entry)</span>' : ''}</h3>
+    <p class="helptext" style="margin:2px 0 10px;">${o.date} · ${o.time}${o.payMode ? ' · Paid by ' + escapeHtml(o.payMode) : ''}</p>
+    ${(o.customerName || o.customerPhone) ? `<p style="margin:0 0 8px;">Customer: ${escapeHtml([o.customerName, o.customerPhone].filter(Boolean).join(' · '))}</p>` : ''}
+    ${o.note ? `<p style="margin:0 0 8px;color:#b45309;">Note: ${escapeHtml(o.note)}</p>` : ''}
+    <div style="border-top:1px solid #ddd;padding-top:8px;">
+      ${(o.items || []).map(it => `<div style="padding:5px 0;"><div style="display:flex;justify-content:space-between;"><span><b>${it.qty}×</b> ${escapeHtml(it.name)}</span><span>${rs(it.qty * it.price)}</span></div>${(it.mods || []).length ? `<div style="font-size:12.5px;color:#666;margin-left:22px;">${it.mods.map(m => escapeHtml(typeof m === 'string' ? m : (m.raw || ''))).join(', ')}</div>` : ''}</div>`).join('')}
+    </div>
+    <div style="margin-top:8px;">
+      ${row('Subtotal', rs(o.subtotal))}
+      ${Number(o.discountAmt) > 0 ? row('Discount', '- ' + rs(o.discountAmt)) : ''}
+      ${gst > 0 ? row('CGST', rs(o.cgstAmt)) + row('SGST', rs(o.sgstAmt)) : ''}
+      ${row('Total', rs(o.total), true)}
+    </div>
+    <div style="display:flex;gap:8px;margin-top:14px;"><button class="btn-secondary" id="bd-close" style="flex:1;">Close</button><button class="btn-primary" id="bd-print" style="flex:1;">Reprint bill</button></div>
+  </div>`;
+  document.body.appendChild(ov);
+  ov.onclick = e => { if (e.target === ov) ov.remove(); };
+  ov.querySelector('#bd-close').onclick = () => ov.remove();
+  ov.querySelector('#bd-print').onclick = () => { doPrint(buildBillBytes(o, o)); };
 }
 
 /* ---------- manual / missed sale (paid but never billed, extra paid items, etc.) ---------- */
